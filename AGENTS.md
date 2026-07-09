@@ -1,0 +1,35 @@
+# AGENTS.md — AI 에이전트 작업 기준
+
+## 프로젝트 한 줄 요약
+
+Zama fhEVM 기반 **봉인입찰 조달 시스템** (졸업프로젝트). 입찰가는 FHE 암호문으로 제출되어 개찰까지(패자는 영원히) 비공개이며, 낙찰자·낙찰가 2개 값만 KMS 임계값 복호화로 공개된다. 실물 인도 → 검수 → 정산까지 온체인 에스크로로 처리한다.
+
+## 문서 지도
+
+| 문서 | 내용 | 신뢰 수준 |
+|---|---|---|
+| [docs/spec.md](docs/spec.md) | 목표/비목표, 공개·비공개 경계, 확정 프로토콜 규칙, 필수 테스트 케이스 | **확정** |
+| [docs/architecture.md](docs/architecture.md) | 전체 플로우, 컴포넌트, 컨트랙트 구조 | **확정된 골격** |
+| [docs/threat-model.md](docs/threat-model.md) | 알려진 한계·리스크, 구현 시 체크리스트 | **확정** |
+| [docs/decisions/](docs/decisions/) | ADR — 확정된 설계 결정과 기각 사유 | **확정** |
+| [docs/open-questions.md](docs/open-questions.md) | 미결 사항과 후보안 | **미결** |
+| [docs/status.md](docs/status.md) | 현재 진행 단계, 다음 작업 | 수시 갱신 |
+| [docs/research/](docs/research/) | 원본 사고실험·리서치 문서 (아카이브) | 참고용 |
+
+## 반드시 지킬 규칙
+
+1. **open-questions.md에 있는 항목은 임의로 확정하지 마라.** 구현 중 해당 결정이 필요해지면 작업을 멈추고 사용자에게 물어라.
+2. **docs/research/ 문서는 배경 지식이지 스펙이 아니다.** 특히 `research/fhe_auction_zkp_handoff.md`(범용 NFT 경매 리서치)의 `deposit >= bid` 제약, nullifier 커스텀 회로, secondBid 기본 추적은 **채택되지 않았다**. 확정 문서와 충돌하면 항상 spec/architecture/decisions가 우선한다.
+3. **fhEVM API를 기억에 의존해 쓰지 마라.** 컨트랙트 스켈레톤은 대화 시점 지식 기반이라 import 경로·타입명·복호화 콜백 패턴이 실제와 다를 수 있다. 코드 작성 전 공식 문서(https://docs.zama.org, https://github.com/zama-ai/fhevm)로 검증한다.
+4. **설계 결정을 변경하면 ADR을 남겨라.** `docs/decisions/000-template.md` 형식으로 기록하고, 기존 ADR과 충돌하면 기존 문서에 Superseded 표시를 한다.
+5. **세션 종료 시 status.md를 갱신하라.** 이 프로젝트는 Claude와 Codex를 혼용하므로, 다음 세션(어느 도구든)이 status.md만 읽고 이어서 작업할 수 있어야 한다.
+6. 배포는 **Sepolia 테스트넷 우선**. 메인넷 배포는 절대 임의로 하지 않는다.
+
+## 명령어
+
+아직 코드 스캐폴딩 전. Hardhat + fhEVM 템플릿 구성 후 이 섹션에 build/test/deploy 명령을 기록할 것.
+
+## 컨벤션
+
+- 문서는 한국어, 코드·주석·커밋 메시지는 영어.
+- Solidity ^0.8.24, 환불은 pull 패턴(pendingReturns + withdraw) 고정.
