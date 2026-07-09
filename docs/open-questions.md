@@ -32,3 +32,9 @@
 ## 6. 방향 반전(최고가 경매 모드) 지원 범위
 
 - 목표에 "방향 반전 시 최고가 경매로 전환 가능"이 있음 — v1 컨트랙트에 방향 플래그를 넣을지, 별도 컨트랙트로 할지, 문서상 확장 가능성만 언급할지
+
+## 7. finalize의 tx당 FHE 연산량(HCU) 한도 대응
+
+- 쟁점: finalize는 입찰당 `and + lt + select×2`를 한 tx에서 도는 O(n) 루프 — fhEVM의 tx당 HCU 상한을 넘으면 개찰 자체가 불가. 특히 eaddress select는 160비트 연산이라 비쌈
+- 후보: (a) 공고 시 입찰 수 상한, (b) chunked finalize — 호출당 k건 처리하고 running minimum 상태 저장, (c) eaddress 대신 암호문 인덱스(euint32) 추적 — bids 배열이 공개라 정보량 동일, `FHE.asEaddress` 지원 불확실성도 우회
+- 선행: 정확한 HCU 한도와 연산별 비용을 환경 검증([status.md](status.md) 작업 1)에서 확인 후 결정

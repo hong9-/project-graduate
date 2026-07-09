@@ -1,7 +1,7 @@
 # HANDOFF — FHE 기반 봉인입찰 조달 시스템 (패턴 C)
 
-> 이 문서는 Claude.ai 대화에서 설계한 내용을 Claude Code로 인계하기 위한 핸드오프 문서입니다.
-> 프로젝트 루트에 두고 "이 HANDOFF.md를 읽고 이어서 진행해줘"로 시작하면 됩니다.
+> **아카이브 (2026-07-09)** — Claude.ai 대화에서 작성된 원본 핸드오프 기록. 내용은 [../spec.md](../spec.md) · [../architecture.md](../architecture.md) · [../decisions/](../decisions/)로 이관 확정되었다.
+> 진행 상황·다음 작업은 [../status.md](../status.md)가 기준이다. 새 세션은 이 문서가 아니라 status.md에서 시작할 것.
 > 최종 업데이트: 2026-07-08
 
 ---
@@ -151,4 +151,4 @@ contract SealedProcurement {
 - 비교 ZK의 원리: `a > b ⟺ (a−b−1) ∈ [0, 2ⁿ)` 범위 증명 환원, Pedersen 커밋 가법 준동형성
 - 기각 패턴들: 패턴 A(낙찰가 공개 후 패자가 "내 가격 > 낙찰가" ZK 증명), 패턴 B(경매인 복호화 + 정당성 SNARK)
 - 선례: 덴마크 사탕무 MPC 경매(2008, 최초 대규모 실전 MPC), Zama 토큰 세일 자체가 FHE 봉인입찰 더치 경매(2026-01)로 진행됨
-- NFT 방식: ERC-721 + payable 에스크로, burn-to-redeem — **보류 (추후 고려, 2026-07-08)**. 양도 가능한 낙찰권 또는 NFT 자산 경매로 확장 시 재검토. 범용 경매(NFT 최고가/Vickrey 포함) 설계 리서치는 `docs/fhe_auction_zkp_handoff.md` 참조 — 단, 해당 문서의 `deposit >= bid` 제약·nullifier 커스텀 회로·secondBid 기본 추적은 본 문서의 확정 결정과 충돌하므로 채택하지 않음
+- NFT 방식: ERC-721 + payable 에스크로, burn-to-redeem — **보류 (추후 고려, 2026-07-08)**. 양도 가능한 낙찰권 또는 NFT 자산 경매로 확장 시 재검토. 범용 경매(NFT 최고가/Vickrey 포함) 설계 리서치는 `docs/research/fhe_auction_zkp_handoff.md` 참조 — 단, 해당 문서의 `deposit >= bid` 제약·nullifier 커스텀 회로·secondBid 기본 추적은 본 문서의 확정 결정과 충돌하므로 채택하지 않음

@@ -34,7 +34,7 @@
 |---|---|---|
 | 보증금 | 전원 동일 고정액 (예: 추정가격의 5%) | 예치액이 입찰가 힌트가 되는 것을 차단 ([ADR-004](decisions/004-fixed-deposit.md)) |
 | 환불 | pull 패턴 (pendingReturns + withdraw) | push 송금은 DoS 벡터 |
-| 허수 입찰 필터 | 제출 시 `FHE.le(price, maxBudget)` → ebool 유효 플래그로 보관, 개찰에서 자동 배제. 어느 입찰이 무효였는지도 비공개 | 무효 여부 자체가 정보 누출 |
+| 허수 입찰 필터 | 제출 시 `FHE.le(price, maxBudget)` → ebool 유효 플래그로 보관, 개찰에서 자동 배제. 어느 입찰이 무효였는지도 비공개 — 예외: 전원 무효 유찰 시 전원 초과 사실이 드러남([threat-model.md](threat-model.md) §1) | 무효 여부 자체가 정보 누출 |
 | 동률 처리 | 먼저 제출한 유효 입찰 우선 — strict `FHE.lt` 비교로 자연 성립 | deterministic, 구현 비용 0. VRF·commitmentHash 방식 기각 |
 | 중복 입찰 | 주소당 1회 (`hasBid` 매핑) | |
 | 공고 파라미터 | maxBudget·마감 시각·보증금액은 공고 후 변경 불가 | |

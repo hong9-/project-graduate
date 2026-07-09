@@ -4,6 +4,11 @@
 상태: Research / Architecture Handoff  
 주제: NFT·일반토큰·하이브리드 토큰을 대상으로 하는 온체인 경매/입찰 시스템에서 FHE와 ZKP를 결합하는 알고리즘 탐구
 
+> **아카이브 — 2026-07-09 리뷰 주석.** 범용 NFT 경매 리서치 원본. 본 조달 프로젝트에서 `deposit >= bid` 제약·nullifier 커스텀 회로·secondBid 기본 추적은 **채택되지 않았다** ([../decisions/](../decisions/), AGENTS.md 규칙 2). 추후 NFT 확장 시 아래 알려진 흠에 주의:
+> 1. §5.2의 `deposit_i >= b_i`는 역방향(조달) 입찰과 모순 — §5.1에서 예산은 발주자가 에스크로하며, 공개 deposit은 입찰가 상한을 누설한다(§17.6에서만 인정).
+> 2. §9.2의 nullifier 중복 입찰 방어는 과대 주장 — secret이 임의 생성이므로 멤버십 등록 없이는 `hasBid` 주소 검사 이상을 제공하지 못한다.
+> 3. Vickrey 1인 입찰 시 secondBid=Enc(0)이라 낙찰가 0 — `price = max(secondBid, reservePrice)` 하한 규칙이 §18 힌트로만 존재한다.
+
 ---
 
 ## 1. 한 줄 요약

@@ -32,9 +32,10 @@
 - **개찰**: O(n) 루프. `better = FHE.and(valid, FHE.lt(price, best))` → `FHE.select`로 best/winner 갱신. 전 과정 암호문 유지.
 - **복호화**: `FHE.allowThis(best/winner)` 후 KMS에 요청. **콜백 수신 전 finalize 재호출·중복 요청·정산 진입을 상태 머신으로 차단** (재진입 방지).
 - **상태 머신**: `Open → Closed → DecryptionRequested → Revealed → (Contracted → Inspected → Settled | Failed/유찰)` 형태로 명시적 관리.
+- **보증금액**: 공고마다 다르므로 constructor에서 immutable로 설정 — 스켈레톤의 `constant FIXED_DEPOSIT` 표기는 자리표시자.
 
 합의된 스켈레톤 코드는 [research/thinking-handoff.md](research/thinking-handoff.md) §5 참조.
-**주의: 스켈레톤의 import 경로·타입명(euint64, eaddress, externalEuint64)·복호화 콜백(Gateway/Oracle) 패턴은 대화 시점 지식이므로, 구현 전 https://docs.zama.org 에서 최신 API를 확인하고 이 문서를 갱신할 것.**
+**주의: 스켈레톤의 import 경로·타입명(euint64, eaddress, externalEuint64)·복호화 콜백(Gateway/Oracle) 패턴·저장 핸들의 ACL 허가 시점(`FHE.allowThis`)·tx당 HCU 한도는 대화 시점 지식이므로, 구현 전 https://docs.zama.org 에서 최신 API를 확인하고 이 문서를 갱신할 것.**
 
 ## 4. 예정 스택
 
