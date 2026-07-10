@@ -42,11 +42,13 @@
 | 중복 입찰 | 주소당 1회 (`hasBid` 매핑) | |
 | 입찰 수 상한 | `MAX_BIDS = 20` — 초과 제출 revert. 개찰 HCU 순차 깊이 한도(tx당 ~22건 실측) 대응, chunked finalize는 보류 옵션 | [ADR-011](decisions/011-max-bids-cap.md) |
 | 공고 파라미터 | maxBudget·마감 시각·보증금액은 공고 후 변경 불가 | |
-| 검수 | 2-of-3 다중서명 (발주자+낙찰자+중재자). 승인 2표 → 통과, **거부 2표 → 조기 몰수**, deliveryDeadline까지 미충족 → 몰수. 기한은 단일(인도+검수 완료), 기한 내 표 번복 허용 | [ADR-005](decisions/005-inspection-2of3.md), [ADR-015](decisions/015-inspection-early-forfeit-single-deadline.md) |
-| 이행보증금 | 낙찰가 × rate(공고 시 고정, 예 10%). 낙찰자 입찰보증금 자동 전환 + 차액 납부 | [ADR-012](decisions/012-performance-bond-rate-conversion.md) |
+| 검수 | 2-of-3 다중서명 (발주자+낙찰자+중재자 — buyer/arbiter는 입찰 불가). 승인 2표 → 통과, **거부 2표 → 조기 몰수**, 인도·검수 윈도(계약 후 deliveryWindow) 종료까지 미충족 → 몰수. 윈도 내 표 번복 허용 | [ADR-005](decisions/005-inspection-2of3.md), [ADR-015](decisions/015-inspection-early-forfeit-single-deadline.md)·[017](decisions/017-relative-windows.md) |
+| 이행보증금 | **max(낙찰가 × rate, 입찰보증금)** — 계약 후 포기가 미계약보다 저렴해지는 역전 차단. 입찰보증금 자동 전환 + 차액 납부 | [ADR-012](decisions/012-performance-bond-rate-conversion.md)·[018](decisions/018-bond-floor-deposit.md) |
 | 대금 에스크로 | 발주자가 **공고 시 maxBudget 전액 예치**, 낙찰 확정 시 차액 즉시 환급 — 발주자 신뢰 불요 | [ADR-013](decisions/013-buyer-escrow-at-notice.md) |
-| 공개 타임아웃 | 마감 + revealTimeout 경과 시 누구나 `abortReveal` → 유찰·전원 환불. 최악에도 자금 잠김 없음 | [ADR-014](decisions/014-abort-reveal-timeout.md) |
+| 공개 타임아웃 | **finalize + revealTimeout** 경과 시 누구나 `abortReveal` → 유찰·전원 환불 (finalize 앵커 — 지연 악용 불가). 최악에도 자금 잠김 없음 | [ADR-014](decisions/014-abort-reveal-timeout.md)·[017](decisions/017-relative-windows.md) |
 | 제안서 키 전달 | 순수 오프체인 (이행보증금 예치와 동시 이행 관례). 분쟁은 검수 거부로 흡수 | [ADR-016](decisions/016-key-delivery-offchain.md) |
+| 상대 윈도 | 개찰 이후 기한은 직전 단계 앵커 + 윈도(revealTimeout/contractingWindow/deliveryWindow). 지연이 다음 단계의 시간을 잠식하지 못함. 미계약 시 contractingWindow 경과 후 입찰보증금 몰수 | [ADR-017](decisions/017-relative-windows.md) |
+| 가격 단위 | 입찰가·예산·낙찰가는 uint64 **gwei** (상한 ~1.8e10 ETH), ETH 이동은 ×1 gwei 환산 | [ADR-019](decisions/019-price-unit-gwei.md) |
 
 ## 5. 필수 엣지 케이스 (테스트 시나리오)
 

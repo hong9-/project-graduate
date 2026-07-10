@@ -25,6 +25,8 @@
 | 동률 조작 | strict `FHE.lt` — 먼저 제출한 유효 입찰이 자연 우선, 규칙 명문화 |
 | 파라미터 변조 | maxBudget·마감·보증금액은 공고 후 변경 불가 |
 | KMS·코프로세서 위원회 담합 | 복호화(KMS)뿐 아니라 **입력 검증도 위원회 신뢰에 의존** — ZKPoK는 오프체인 검증되고 온체인은 코프로세서 attestation 서명만 확인([data-model.md](data-model.md) §1). **확정 수치 (2026-07-09, 작업 1)**: KMS 13노드 MPC(2/3 다수결, AWS Nitro Enclave 내 실행 — litepaper), 공개 복호화의 온체인 검증은 KMSVerifier가 **등록 서명자 13명 중 ≥7명의 EIP-712 서명** 요구 (Sepolia KMSVerifier `0xbE0E…311A` eth_call 실측: getKmsSigners()=13, getThreshold()=7). rotation/slashing은 프로토콜 계층 사안, 한계로 문서화 |
+| finalize 지연 후 abortReveal 그리핑 | 타임아웃 앵커를 finalize 시각으로 고정([ADR-017](decisions/017-relative-windows.md)) — finalize를 미뤄도 abort 가능 시점이 함께 밀리므로 유찰 강제 불가 (2026-07-10 검수에서 발견·해소) |
+| 계약 후 포기 페널티 역전 | 이행보증금 하한 = 입찰보증금([ADR-018](decisions/018-bond-floor-deposit.md)) — 계약 진입이 페널티를 줄이는 경로 차단 (2026-07-10 검수에서 발견·해소) |
 | 위조 복호화 결과 제출 | reveal이 누구나 호출 가능하므로 위조 평문 제출 시도 가능 → `FHE.checkSignatures`가 핸들 순서·평문 ABI에 EIP-712로 바인딩된 KMS 서명(≥7/13)을 검증, 불일치 시 revert. 재제출(재생)은 one-shot `revealed` 플래그로 차단 — **재생 방지는 dApp 책임** (플랫폼 미제공) |
 
 ## 3. 구현 시 체크리스트

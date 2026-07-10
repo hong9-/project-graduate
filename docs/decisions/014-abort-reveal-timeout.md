@@ -1,7 +1,7 @@
 # ADR-014: 공개 무기한 지연 시 타임아웃 abortReveal
 
 - 날짜: 2026-07-10
-- 상태: Accepted
+- 상태: Accepted — **ADR-017로 일부 개정** (타임아웃 앵커를 bidDeadline → finalizedAt으로 변경)
 
 ## 결정
 

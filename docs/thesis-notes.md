@@ -54,6 +54,7 @@
 - 속성별 보장 방식 표 — bid privacy(FHE) / losing-bid privacy(2값만 복호화) / input validity(플랫폼 ZKPoK+attestation) / 무효입찰 비공개(ebool 플래그) / settlement correctness(상태 머신+2-of-3) / DoS 내성(pull 환불)
 - 신뢰 가정 표 — **KMS 13노드 2/3 다수결 MPC, 공개 복호화 온체인 검증 임계값 7/13 (2026-07-09 확정 — litepaper + Sepolia KMSVerifier eth_call 실측, [threat-model.md](threat-model.md) §2)** · 코프로세서 >50% 정직+스테이킹/슬래싱 · Gateway(Arbitrum 롤업) 가용성
 - 공개 무결성 서술 (구현 절 재료): v0.9+ 셀프 릴레잉 — reveal은 무권한 함수이며 위조 제출은 EIP-712 KMS 서명 검증(`FHE.checkSignatures`)으로 차단, 재생 방지는 dApp 책임. "오라클 없는 검증 가능 공개"로 프레이밍 가능
+- **다각도 검수에서 발견·해소한 공격 2건 (2026-07-10 — 보안 분석 절 재료)**: ① finalize 지연 후 abortReveal로 유찰 강제(그리핑) → 타임아웃 앵커를 finalize 시각으로 이동([ADR-017](decisions/017-relative-windows.md)), ② 계약 후 포기가 미계약보다 저렴한 페널티 역전 → bond 하한 = 입찰보증금([ADR-018](decisions/018-bond-floor-deposit.md)). "셀프 릴레잉 공개 플로우의 타임아웃 설계는 반드시 핸들 공개 시점을 앵커로 해야 한다"는 일반 교훈으로 서술 가능
 - 알려진 한계 전체 — [threat-model.md](threat-model.md) §1 (참여 사실 공개, 유찰 누출, 가용성 의존, 타임스탬프 여유)
 - 정리 후보: "전원 무효 유찰을 제외한 어떤 실행 경로에서도 패자 입찰가에 대한 1비트 이상의 정보가 공개되지 않는다" — 비형식 논증으로라도 명문화
 

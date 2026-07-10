@@ -46,8 +46,13 @@
   - [ADR-016](decisions/016-key-delivery-offchain.md) AES 키 전달 순수 오프체인 (이행보증금 예치와 동시 이행 관례)
   - data-model §2·§3 갱신 (constructor payable·performanceBondRate·revealTimeout·inspectionVotes·settle/forfeit/abortReveal 행), spec §4, threat-model 가용성 문구
 
+- [x] **작업 5: 이행 에스크로 구현 완료 (2026-07-10)** — constructor payable(대금 전액 예치)·reveal 차액 적립·depositPerformanceBond·submitInspection(2표·번복)·settle·forfeit·abortReveal·`_failTender` 헬퍼. 테스트 26케이스(자금 보존 drain-to-zero 4경로 포함) 전부 통과
+- [x] **전체 검수 (2026-07-10, /code-review high — 파인더 8각도 × 후보 38건 → 검증 통과 10건)** 및 수정 반영:
+  - **CONFIRMED 수정 3건 (사용자 결정)**: ① abortReveal 그리핑(finalize 지연 악용) + reveal 지연 시 계약 윈도 0 + 검수 윈도 압축 → **상대 윈도 재구조화** ([ADR-017](decisions/017-relative-windows.md), ADR-014·015 개정), ② 계약 후 포기 페널티 역전·bond 0 라운딩 → **bond 하한 = fixedDeposit** ([ADR-018](decisions/018-bond-floor-deposit.md), ADR-012 개정, performanceBond는 유도 view로 전환), ③ uint64 wei 예산 상한 18.4 ETH → **가격 단위 gwei** ([ADR-019](decisions/019-price-unit-gwei.md))
+  - 기계적 수정: fixedDeposit>0 검증, buyer/arbiter 입찰 차단(표 집계 보호), `_failTender` 중복 제거, forfeit 공통 tail, 경계 규약 strict 통일, data-model 동기화(reveal 파라미터 순서·revealed 플래그 삭제·RevealAborted 이벤트), 테스트 보강(그리핑 회귀·경계 블록·drain-to-zero·settle 이중 호출)
+  - 잔여 (수정 안 함): deploy/deploy.ts가 여전히 FHECounter만 배포 — 작업 7(Sepolia)에서 SealedProcurement 배포 스크립트 작성 시 해소 예정
+
 ## 다음 작업 (순서대로)
-5. 3단계 이행 에스크로 구현 — ADR-012~015 기준: constructor payable 전환, reveal의 발주자 차액 적립, depositPerformanceBond(전환식), submitInspection(번복 허용·2표 규칙), settle/forfeit/abortReveal. **주의: 기존 컨트랙트의 constructor·reveal도 ADR-013 반영 수정 필요**
 6. 클라이언트 유틸: relayer SDK 입찰가 암호화 + inputProof, PDF AES 암호화 → IPFS 업로드
 7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부)
 

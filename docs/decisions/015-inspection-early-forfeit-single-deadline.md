@@ -1,7 +1,7 @@
 # ADR-015: 검수는 거부 2표 조기 forfeit + deliveryDeadline 단일 기한
 
 - 날짜: 2026-07-10
-- 상태: Accepted
+- 상태: Accepted — **ADR-017로 일부 개정** (deliveryDeadline 절대 시각 → contractedAt + deliveryWindow 상대 윈도. 거부 2표 조기 forfeit·표 번복·2표 통과 규칙은 유지)
 
 ## 결정
 

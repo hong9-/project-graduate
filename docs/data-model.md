@@ -37,23 +37,27 @@ euint64 price = FHE.fromExternal(encPrice, inputProof);  // 확정 (FHE.sol 0.11
 ```solidity
 // ---- notice parameters: fixed at deployment (immutable) ----
 address public immutable buyer;            // procuring entity
-address public immutable arbiter;          // 2-of-3 third signer (ADR-005)
-uint64  public immutable maxBudget;        // plaintext by procurement convention
+address public immutable arbiter;          // 2-of-3 third signer (ADR-005); buyer/arbiter는 입찰 불가 (표 집계 보호)
+uint64  public immutable maxBudget;        // gwei (ADR-019), plaintext by procurement convention
+uint64  public immutable floorPrice;       // gwei; anti-dumping lower bound; 0 = disabled (ADR-008)
 uint256 public immutable bidDeadline;      // submit: now < deadline / finalize: now >= deadline (ADR-009)
-uint256 public immutable deliveryDeadline; // performance window; miss => forfeit + re-tender (ADR-006)
-uint256 public immutable fixedDeposit;     // equal for all bidders (ADR-004); immutable, not constant
-uint64  public immutable floorPrice;       // anti-dumping lower bound; 0 = disabled (ADR-008)
-uint256 public immutable performanceBondRate; // bp (예 1000 = 10%); 이행보증금 = winningPrice × rate (ADR-012)
-uint256 public immutable revealTimeout;    // abortReveal 가능 시점 = bidDeadline + revealTimeout (ADR-014)
-// constructor는 payable — msg.value == maxBudget 전액 예치 (ADR-013)
-// 단위 주의: 가격·예산은 uint64 (euint64 비교 대상) — wei 기준이면 상한 ≈ 18.4 ETH (파일럿 충분; 초과 시 단위 스케일 별도 결정)
+uint256 public immutable fixedDeposit;     // wei; equal for all bidders (ADR-004); > 0 강제
+uint256 public immutable performanceBondRate; // bp (예 1000 = 10%); bond = max(낙찰가×rate, fixedDeposit) (ADR-012/018)
+uint256 public immutable revealTimeout;    // abortReveal 가능 = finalizedAt + revealTimeout (ADR-014/017)
+uint256 public immutable contractingWindow;   // 계약 기한 = revealedAt + contractingWindow (ADR-017)
+uint256 public immutable deliveryWindow;      // 인도·검수 기한 = contractedAt + deliveryWindow (ADR-015/017)
+// constructor는 payable — msg.value == maxBudget × 1 gwei 전액 예치 (ADR-013/019)
+// 단위: 가격·예산·낙찰가는 uint64 gwei (euint64 비교 대상, 상한 ≈ 1.8e10 ETH), ETH 이동은 ×1 gwei 환산 (ADR-019)
 
 // ---- state machine (re-entrancy / replay guard) ----
 uint256 public constant MAX_BIDS = 20;     // HCU depth limit ~22 bids/tx; margin included (ADR-011)
 enum Phase { Open, Closed, RevealPending, Revealed,
              Contracted, Inspected, Settled, Failed }
 Phase public phase;                        // Closed kept separate: compatible with deferred chunked finalize (ADR-011)
-// RevealPending (구 DecryptionRequested): 핸들 공개 마킹 + 이벤트 발행 완료, 증명 제출 대기
+uint256 public finalizedAt;                // finalize 시각 — reveal 타임아웃 앵커 (ADR-017)
+uint256 public revealedAt;                 // reveal 시각 — 계약 윈도 앵커
+uint256 public contractedAt;               // 계약 시각 — 인도·검수 윈도 앵커
+// RevealPending: 핸들 공개 마킹 + 이벤트 발행 완료, 증명 제출 대기. reveal의 재생 방지는 phase 게이트가 담당(별도 bool 없음)
 
 // ---- bids ----
 struct Bid {
@@ -66,19 +70,18 @@ struct Bid {
 Bid[] public bids;
 mapping(address => bool) public hasBid;    // one bid per address (nullifier rejected, ADR-002)
 
-// ---- tally (ciphertext -> plaintext after callback) ----
-euint64 private bestPrice;                 // running minimum; init FHE.asEuint64(type(uint64).max)
-euint32 private bestIdx;                   // winner as encrypted INDEX (ADR-007); init Enc(type(uint32).max) = sentinel
-bool    public revealed;                   // one-shot replay guard for reveal() — dApp 자체 구현 필수 (확정)
+// ---- tally (ciphertext -> plaintext after reveal) ----
+euint64 private _bestPrice;                // running minimum; init FHE.asEuint64(type(uint64).max)
+euint32 private _bestIdx;                  // winner as encrypted INDEX (ADR-007); init Enc(type(uint32).max) = sentinel
 address public winner;                     // bids[clearIdx].bidder after reveal
-uint64  public winningPrice;
-// (구 decryptionRequestId는 삭제 — v0.9+에 requestId 개념 없음, 증명은 핸들 순서에 EIP-712 바인딩)
+uint64  public winningPrice;               // gwei (ADR-019)
+// (구 decryptionRequestId·bool revealed는 삭제 — requestId 개념 없음, 재생 방지는 phase 게이트)
 
 // ---- refunds & settlement ----
 mapping(address => uint256) public pendingReturns;  // pull pattern only
-uint256 public performanceBond;            // = winningPrice × rate; 낙찰자 입찰보증금 전환 포함 (ADR-012)
+function performanceBond() public view returns (uint256); // = max(낙찰가×rate, fixedDeposit) wei — 유도값, storage 아님 (ADR-018)
 enum Vote { None, Approve, Reject }
-mapping(address => Vote) public inspectionVotes;    // buyer/winner/arbiter — 기한 내 번복 허용 (ADR-015)
+mapping(address => Vote) public inspectionVotes;    // buyer/winner/arbiter — 윈도 내 번복 허용 (ADR-015)
 ```
 
 유찰 판정: reveal에서 `clearIdx == type(uint32).max` (그리고 `clearPrice == type(uint64).max`) → `Failed`, 전원 환불 적립. 이 경로의 정보 누출은 [threat-model.md](threat-model.md) §1 참조.
@@ -87,23 +90,24 @@ mapping(address => Vote) public inspectionVotes;    // buyer/winner/arbiter — 
 
 | # | 함수 (caller) | phase 게이트 | 페이로드 | 효과 |
 |---|---|---|---|---|
-| 1 | `constructor` (발주자, **payable**) | — | arbiter, maxBudget, floorPrice(0=비활성), bidDeadline, deliveryDeadline, fixedDeposit, performanceBondRate, revealTimeout + **`msg.value == maxBudget` 대금 전액 예치(ADR-013)** | 공고 고정 (변경 불가, spec §4) |
+| 1 | `constructor` (발주자, **payable**) | — | arbiter, maxBudget(gwei), floorPrice(gwei, 0=비활성), bidDeadline, fixedDeposit(wei, >0), performanceBondRate(bp), revealTimeout, contractingWindow, deliveryWindow (윈도 전부 >0) + **`msg.value == maxBudget × 1 gwei` 대금 전액 예치(ADR-013/019)** | 공고 고정 (변경 불가, spec §4) |
 | 2 | `submitBid` (입찰자) | Open, `now < bidDeadline`(ADR-009), `bids.length < MAX_BIDS`(ADR-011) | `externalEuint64 encPrice, bytes inputProof, bytes32 proposalHash, string proposalCID` + `msg.value == fixedDeposit` | fromExternal → valid 플래그 계산 → allowThis(price, valid) → bids.push, hasBid 설정 |
 | 3 | `finalize` (누구나) | Open→Closed→RevealPending, `now >= bidDeadline` | — | O(n) 루프: `better = and(valid, lt(price, best))` → select(best, 64bit)·select(idx, 32bit) → `FHE.makePubliclyDecryptable(bestPrice)`·`(bestIdx)` (비가역 — 이 2개 핸들 외 호출 금지) + `RevealReady(핸들 2개)` 이벤트 발행. HCU 깊이 한도는 MAX_BIDS=20 상한으로 담보([ADR-011](decisions/011-max-bids-cap.md)) |
-| 4 | `reveal` (누구나 — 셀프 릴레잉) | RevealPending→Revealed 또는 Failed | `uint32 clearIdx, uint64 clearPrice, bytes decryptionProof` (오프체인 `publicDecrypt([priceHandle, idxHandle])` 결과) | `require(!revealed)` (재생 방지) → `FHE.checkSignatures([toBytes32(bestPrice), toBytes32(bestIdx)], abi.encode(clearPrice, clearIdx), proof)` — 핸들 순서와 ABI 인코딩 순서가 증명에 바인딩, 정확히 일치 필수 → 유찰 분기(전원 환불 + 발주자 대금 반환) or winner=bids[clearIdx].bidder 확정 → 패자 전원 pendingReturns 적립, **발주자 차액(maxBudget−winningPrice) 적립(ADR-013)**. 낙찰자 입찰보증금은 이행보증금 전환 대기(ADR-012) |
+| 4 | `reveal` (누구나 — 셀프 릴레잉) | RevealPending→Revealed 또는 Failed | **`uint64 clearPrice, uint32 clearIdx, bytes decryptionProof`** (오프체인 `publicDecrypt([priceHandle, idxHandle])` 결과 — 파라미터 순서 주의: price 먼저) | phase 게이트 (재생 방지) → `FHE.checkSignatures([toBytes32(bestPrice), toBytes32(bestIdx)], abi.encode(clearPrice, clearIdx), proof)` — 핸들 순서와 ABI 인코딩 순서가 증명에 바인딩, 정확히 일치 필수 → 유찰 분기(전원 환불 + 발주자 대금 반환) or winner=bids[clearIdx].bidder 확정(revealedAt 기록) → 패자 전원 pendingReturns 적립, **발주자 차액 (maxBudget−winningPrice)×1gwei 적립(ADR-013)**. 낙찰자 입찰보증금은 이행보증금 전환 대기(ADR-012) |
 | 5 | `withdraw` (각자) | any | — | pendingReturns pull 인출 |
-| 6 | `depositPerformanceBond` (낙찰자) | Revealed→Contracted | `msg.value == winningPrice×rate − fixedDeposit` (전환분 차감, ADR-012; 음수면 0 납부+초과분 적립) | 이행보증금 확정. 제안서 AES 키 전달은 오프체인 동시 이행 관례(ADR-016) |
-| 7 | `submitInspection` (buyer/winner/arbiter) | Contracted (기한 내 번복 허용) | `bool approve` | 서명자별 최신 표 기록. **승인 2표 → Inspected** (ADR-015) |
+| 6 | `depositPerformanceBond` (낙찰자) | Revealed→Contracted, `now < revealedAt + contractingWindow`(ADR-017) | `msg.value == performanceBond() − fixedDeposit` (하한 덕분에 항상 ≥ 0, ADR-018) | 이행보증금 확정(contractedAt 기록). 제안서 AES 키 전달은 오프체인 동시 이행 관례(ADR-016) |
+| 7 | `submitInspection` (buyer/winner/arbiter) | Contracted, `now < contractedAt + deliveryWindow` (윈도 내 번복 허용) | `bool approve` | 서명자별 최신 표 기록. **승인 2표 → Inspected** (ADR-015) |
 | 8 | `settle` (누구나) | Inspected→Settled | — | 낙찰가+이행보증금 → 낙찰자 적립 |
-| 9 | `forfeit` (누구나) | Contracted→Failed, **거부 2표 or `now > deliveryDeadline`**(ADR-015) | — | 낙찰가+이행보증금 → 발주자 적립 (몰수) |
-| 10 | `abortReveal` (누구나) | RevealPending→Failed, `now >= bidDeadline + revealTimeout`(ADR-014) | — | 유찰 처리: 전원 입찰보증금 + 발주자 대금 적립 |
+| 9 | `forfeit` (누구나) | **Contracted→Failed** (거부 2표 or `now >= contractedAt + deliveryWindow`) / **Revealed→Failed** (미계약, `now >= revealedAt + contractingWindow`) (ADR-015/017) | — | 낙찰가 + 페널티(계약 후: performanceBond / 미계약: fixedDeposit) → 발주자 적립 |
+| 10 | `abortReveal` (누구나) | RevealPending→Failed, `now >= finalizedAt + revealTimeout`(ADR-014/017 — finalize 앵커라 지연 악용 불가) | — | 유찰 처리(_failTender): 전원 입찰보증금 + 발주자 대금 적립 |
 
 ## 4. 이벤트 (논문 E2E 로그 재료)
 
 ```solidity
 event BidSubmitted(address indexed bidder, bytes32 proposalHash, string proposalCID);
 event RevealReady(bytes32 priceHandle, bytes32 idxHandle, uint256 bidCount); // 오프체인 publicDecrypt 입력
-event Revealed(address indexed winner, uint64 winningPrice);
+event Revealed(address indexed winner, uint64 winningPrice); // gwei
+event RevealAborted();                     // reveal 타임아웃 유찰 (ADR-014/017)
 event NoValidBid();                        // 유찰
 event PerformanceBondDeposited(address indexed winner, uint256 amount);
 event InspectionSigned(address indexed signer, bool approve);
