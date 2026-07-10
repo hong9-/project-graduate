@@ -45,9 +45,10 @@ uint256 public immutable fixedDeposit;     // equal for all bidders (ADR-004); i
 uint64  public immutable floorPrice;       // anti-dumping lower bound; 0 = disabled (ADR-008)
 
 // ---- state machine (re-entrancy / replay guard) ----
+uint256 public constant MAX_BIDS = 20;     // HCU depth limit ~22 bids/tx; margin included (ADR-011)
 enum Phase { Open, Closed, RevealPending, Revealed,
              Contracted, Inspected, Settled, Failed }
-Phase public phase;                        // Closed kept separate: chunked-finalize compatible (#7b)
+Phase public phase;                        // Closed kept separate: compatible with deferred chunked finalize (ADR-011)
 // RevealPending (구 DecryptionRequested): 핸들 공개 마킹 + 이벤트 발행 완료, 증명 제출 대기
 
 // ---- bids ----
@@ -83,7 +84,7 @@ mapping(address => bool) public inspectionOk;       // buyer / winner / arbiter,
 |---|---|---|---|---|
 | 1 | `constructor` (발주자) | — | buyer, arbiter, maxBudget, floorPrice(0=비활성), bidDeadline, deliveryDeadline, fixedDeposit | 공고 고정 (변경 불가, spec §4) |
 | 2 | `submitBid` (입찰자) | Open, `now < bidDeadline`(ADR-009) | `externalEuint64 encPrice, bytes inputProof, bytes32 proposalHash, string proposalCID` + `msg.value == fixedDeposit` | fromExternal → valid 플래그 계산 → ⚠allowThis(price, valid) → bids.push, hasBid 설정 |
-| 3 | `finalize` (누구나) | Open→Closed→RevealPending, `now >= bidDeadline` | — | O(n) 루프: `better = and(valid, lt(price, best))` → select(best, 64bit)·select(idx, 32bit) → `FHE.makePubliclyDecryptable(bestPrice)`·`(bestIdx)` (비가역 — 이 2개 핸들 외 호출 금지) + `RevealReady(핸들 2개)` 이벤트 발행. **HCU 순차 깊이 한도로 tx당 ~22건 상한** → 대응 (a/b)는 #7 |
+| 3 | `finalize` (누구나) | Open→Closed→RevealPending, `now >= bidDeadline` | — | O(n) 루프: `better = and(valid, lt(price, best))` → select(best, 64bit)·select(idx, 32bit) → `FHE.makePubliclyDecryptable(bestPrice)`·`(bestIdx)` (비가역 — 이 2개 핸들 외 호출 금지) + `RevealReady(핸들 2개)` 이벤트 발행. HCU 깊이 한도는 MAX_BIDS=20 상한으로 담보([ADR-011](decisions/011-max-bids-cap.md)) |
 | 4 | `reveal` (누구나 — 셀프 릴레잉) | RevealPending→Revealed 또는 Failed | `uint32 clearIdx, uint64 clearPrice, bytes decryptionProof` (오프체인 `publicDecrypt([priceHandle, idxHandle])` 결과) | `require(!revealed)` (재생 방지) → `FHE.checkSignatures([toBytes32(bestPrice), toBytes32(bestIdx)], abi.encode(clearPrice, clearIdx), proof)` — 핸들 순서와 ABI 인코딩 순서가 증명에 바인딩, 정확히 일치 필수 → 유찰 분기 or winner=bids[clearIdx].bidder 확정 → 패자 전원 pendingReturns 적립 (낙찰자 보증금 처리: #8과 연동) |
 | 5 | `withdraw` (각자) | any | — | pendingReturns pull 인출 |
 | 6 | `depositPerformanceBond` (낙찰자) | Revealed→Contracted | `msg.value` (액수 규칙 #8) | 이행보증금 예치. 제안서 AES 키 전달은 오프체인(#9: 온체인 ack 여부 미결) |
@@ -118,7 +119,6 @@ event RefundWithdrawn(address indexed to, uint256 amount);
 
 | 미결 | 이 문서에서 잠정 처리 | 확정 시 바뀌는 곳 |
 |---|---|---|
-| [#7 HCU 대응 (a/b)](open-questions.md) | Closed 상태 분리로 chunked 호환 확보 | finalize 시그니처(청크 파라미터) 또는 입찰 수 상한 require |
 | [#8 이행보증금 규칙](open-questions.md) (신규) | `performanceBond` 액수 미정 | depositPerformanceBond·콜백의 낙찰자 보증금 처리 |
 | [#9 키 전달 확인](open-questions.md) (신규) | 순수 오프체인 잠정 | Contracted 전이 조건·이벤트 추가 여부 |
 | [#10 발주자 대금 예치](open-questions.md) | **§3에 대금 예치 함수 부재** (settle의 대금 재원 미정) | constructor 또는 신규 함수 + Phase 전이 조건, settle |

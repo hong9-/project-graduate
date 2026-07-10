@@ -40,6 +40,7 @@
 | 마감 경계 | 제출은 `now < bidDeadline`, 개찰은 `now >= bidDeadline` — 상보 분할로 동시 가능 블록 없음 | [ADR-009](decisions/009-deadline-boundary-strict.md) |
 | 동률 처리 | 먼저 제출한 유효 입찰 우선 — strict `FHE.lt` 비교로 자연 성립 | deterministic, 구현 비용 0. VRF·commitmentHash 방식 기각 |
 | 중복 입찰 | 주소당 1회 (`hasBid` 매핑) | |
+| 입찰 수 상한 | `MAX_BIDS = 20` — 초과 제출 revert. 개찰 HCU 순차 깊이 한도(tx당 ~22건 실측) 대응, chunked finalize는 보류 옵션 | [ADR-011](decisions/011-max-bids-cap.md) |
 | 공고 파라미터 | maxBudget·마감 시각·보증금액은 공고 후 변경 불가 | |
 | 검수 | 2-of-3 다중서명 (발주자+낙찰자+중재자) | [ADR-005](decisions/005-inspection-2of3.md) |
 

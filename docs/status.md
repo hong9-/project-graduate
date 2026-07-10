@@ -30,14 +30,20 @@
 
 - [x] **작업 2: 스캐폴딩 완료 (2026-07-09)** — fhevm-hardhat-template을 리포 루트에 이식(@fhevm/solidity ^0.11.1, @fhevm/hardhat-plugin ^0.4.2, solc 0.8.27/cancun). `npm run compile` + `npm test` 통과(FHECounter 목 테스트 3건). package.json 프로젝트 정보 교체, README 프로젝트용 교체, AGENTS.md 명령어 섹션 기록. 템플릿 예제(FHECounter.sol, 관련 test/tasks/deploy)는 SealedProcurement 구현 후 제거 예정. 커밋은 미실행(사용자 요청 시)
 
+- [x] **작업 3~4: SealedProcurement.sol 입찰·개찰·reveal·환불 구현 완료 (2026-07-10)** — `contracts/SealedProcurement.sol` + `test/SealedProcurement.ts` (15케이스 전부 통과, lint 클린)
+  - submitBid(fromExternal → valid 플래그: 스칼라 le + optional floorPrice ge → allowThis), finalize(암호문 running minimum, strict lt, euint32 인덱스), 셀프 릴레잉 reveal(checkSignatures + phase one-shot), withdraw(pull)
+  - spec §5 엣지 케이스 8종 전부 테스트: 0명/1명/동률/전원무효(sentinel 유찰+환불)/중복/보증금 불일치/마감 경계(ADR-009)/floorPrice(ADR-008). 추가: reveal 재생 방지, 위조 평문 거부, 무효입찰 조용한 배제
+  - **HCU 실측(#7 근거)**: n=5 → global 1,405,224·깊이 1,130,032 (이론치 일치). **경계: n=22 성공(깊이 4,972,032), n=23 revert** — 목 HCULimit에서 "tx당 22건" 그대로 재현. 낙찰자 보증금은 #8 확정까지 보류
+  - 이행 단계(5+) 함수는 미결 #8~#11 확정 전이라 의도적 미구현 (Phase enum에 예약). solhint: immutable SNAKE_CASE·gas 힌트 2종 규칙 off(.solhint.json — getter명을 data-model과 일치 유지), prettier는 한국어 docs 제외(.prettierignore)
+
+- [x] **구 #7 확정 (2026-07-10)**: HCU 대응은 **`MAX_BIDS = 20` 입찰 수 상한**([ADR-011](decisions/011-max-bids-cap.md)) — submitBid에 `TooManyBids` 가드, 테스트(20건 개찰 성공 depth 4,520,032 + 21건째 revert). **chunked finalize는 기각 아닌 보류** — 상한 초과 수요가 실제로 생기면 적용(Phase.Closed·storage tally가 호환 유지). spec §4, architecture §3, data-model, threat-model 반영
+
 ## 다음 작업 (순서대로)
-3. `SealedProcurement.sol` 1·2단계(입찰·개찰) 구현 + 로컬/목 테스트 — 데이터 구조 기준: [data-model.md](data-model.md). 목 테스트에서 `computeTransactionHCU`로 finalize HCU 실측(#7 상한 확정 근거)
-4. 셀프 릴레잉 reveal(checkSignatures + one-shot 플래그) + pull 환불 구현
-5. 3단계 이행 에스크로 (2-of-3 검수, ADR-005)
+5. 3단계 이행 에스크로 (2-of-3 검수, ADR-005) — **선행: 미결 #8~#11 확정**
 6. 클라이언트 유틸: relayer SDK 입찰가 암호화 + inputProof, PDF AES 암호화 → IPFS 업로드
 7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부)
 
 ## 블로커 / 메모
 
-- 없음. 단, 작업 3 진행 중 [open-questions.md](open-questions.md) #7(HCU 대응 — 검증 수치 기재 완료, (a) 입찰 수 상한 vs (b) chunked는 사용자 결정 대기)이, 작업 4~5 진행 중 #8(이행보증금), #9(키 전달 확인), #10(발주자 대금 예치), #11(검수 거부·기한), #12(공개 지연 escape hatch — 작업 1로 쟁점 단순화됨)가 필요해지면 사용자 확인 필요. #8·#10·#12는 상호 연동이므로 묶어서 결정 권장.
+- 없음. 남은 미결은 전부 이행 단계(작업 5) 선행 결정: [open-questions.md](open-questions.md) #8(이행보증금), #9(키 전달 확인), #10(발주자 대금 예치), #11(검수 거부·기한), #12(공개 지연 escape hatch). #8·#10·#12는 상호 연동이므로 묶어서 결정 권장. (#1 기밀 토큰·#3 차순위는 파일럿 후 보류 확정)
 - 명세 갭 점검 (2026-07-09): 미결 #10~12 신설 — 발주자 대금 예치 함수 부재(data-model §3), 검수 명시적 거부 처리, KMS 무응답 escape hatch. 셋 다 이행 단계(작업 4~5) 착수 전 확정 대상.

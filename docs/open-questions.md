@@ -2,7 +2,7 @@
 
 > **AI 에이전트 규칙: 아래 항목은 임의로 확정하지 말 것.** 구현 중 결정이 필요해지면 사용자에게 물어라. 확정되면 ADR로 옮기고 여기서 삭제한다.
 >
-> 번호는 참조 안정성을 위해 재부여하지 않는다. 확정되어 이동된 항목: 구 #2 → [ADR-008](decisions/008-floorprice-optional-param.md), 구 #5 → [ADR-009](decisions/009-deadline-boundary-strict.md), 구 #6 → [ADR-010](decisions/010-reverse-mode-docs-only.md), 구 #4(KMS 신뢰 파라미터) → 작업 1에서 온체인 실측(13서명자/임계값 7)으로 확정, [threat-model.md](threat-model.md) §2에 기재 (2026-07-09)
+> 번호는 참조 안정성을 위해 재부여하지 않는다. 확정되어 이동된 항목: 구 #2 → [ADR-008](decisions/008-floorprice-optional-param.md), 구 #5 → [ADR-009](decisions/009-deadline-boundary-strict.md), 구 #6 → [ADR-010](decisions/010-reverse-mode-docs-only.md), 구 #4(KMS 신뢰 파라미터) → 작업 1에서 온체인 실측(13서명자/임계값 7)으로 확정, [threat-model.md](threat-model.md) §2에 기재 (2026-07-09), 구 #7(HCU 대응) → [ADR-011](decisions/011-max-bids-cap.md) MAX_BIDS=20 상한으로 확정, chunked finalize는 보류 옵션 (2026-07-10)
 
 ## 1. 보증금의 기밀 토큰(ERC-7984) 전환
 
@@ -15,13 +15,6 @@
 - 현행: v1 미포함, 재공고 ([ADR-006](decisions/006-no-second-place-v1.md))
 - 설계는 합의됨: 1·2위 동시 암호문 추적 + "1위 미이행" 조건부 복호화
 - 조건: Sepolia 파일럿에서 finalize 가스·복호화 플로우 검증 후
-
-## 7. finalize의 tx당 FHE 연산량(HCU) 한도 대응
-
-- 쟁점: finalize는 입찰당 `and + lt + select×2`를 한 tx에서 도는 O(n) 루프 — tx당 HCU 상한 초과 시 개찰 불가
-- **작업 1 검증 완료 (2026-07-09)**: 한도는 글로벌 20M + **순차 깊이 5M**/tx (HCULimit 컨트랙트). 루프 1회 = 글로벌 281k (lt 146k + and 25k + select64 55k + select32 55k), 임계 경로 깊이 +226k/건 (select32는 같은 and에서 분기라 깊이 비가산). **깊이 한도가 먼저 걸려 tx당 약 22건이 상한** (22×226k=4.97M ≤ 5M < 23건). 글로벌 한도로는 71건이지만 무의미. 입력 검증(fromExternal)은 HCU 0
-- 후보: (a) 공고 시 입찰 수 상한 (`MAX_BIDS ≈ 20`, 안전 마진 포함), (b) chunked finalize — 호출당 k건 처리, running minimum을 storage에 저장(깊이는 tx 단위로 리셋되므로 이월 가능. Phase 설계는 이미 호환). (구 후보 (c)는 [ADR-007](decisions/007-winner-index-euint32.md)로 확정되어 제외)
-- 결정 기준: 조달 참가자 수 전망 (한 자릿수~20이면 (a)로 충분, 그 이상 열어두려면 (b)). 목 테스트의 `computeTransactionHCU`로 실측 확인 후 상한값 확정 권장
 
 ## 8. 이행보증금 액수·재원 규칙
 

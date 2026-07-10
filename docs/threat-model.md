@@ -7,7 +7,7 @@
 - 참여 **사실**과 참여자 **수**는 공개 — 참가자가 극소수면 그 자체가 정보다.
 - **전원 무효 유찰의 구조적 누출**: 유효 입찰 0건 유찰이 공개되는 순간, 모든 참가자의 입찰가가 maxBudget 초과였다는 사실이 개인 단위로 드러난다(입찰자 1명이면 그 패자의 입찰가 정보가 그대로 공개). "어느 입찰이 무효였는지도 비공개" 보장의 유일한 예외 — 유찰 공개는 환불에 필수라 회피 불가.
 - KMS 임계값 위원회·코프로세서 네트워크 **가용성 의존** — relayer/KMS가 멈추면 공개(reveal) 불가 (SLA 미문서화). 단 v0.9+ 셀프 릴레잉 구조라 "콜백 미도착" 모드는 없음 — 누구나 `publicDecrypt` 재시도·reveal 제출 가능하므로 순수 가용성 리스크만 남음 (escape hatch는 [open-questions.md](open-questions.md) #12). 신뢰 모델: 13노드 중 임계값 미만 담합 가정.
-- FHE 연산 비용 → 저빈도·고가치(조달)에 적합, 고빈도 경매엔 부적합.
+- FHE 연산 비용 → 저빈도·고가치(조달)에 적합, 고빈도 경매엔 부적합. 참가 규모도 **MAX_BIDS = 20으로 제한**([ADR-011](decisions/011-max-bids-cap.md) — HCU 깊이 한도) — 초대형 공개 입찰은 chunked finalize(보류 옵션) 적용 전까지 범위 밖.
 - fhEVM은 메인넷 반년 차(2025-12-30 가동) 신기술 → Sepolia 파일럿 필수, 버전 간 API 변동 가능.
 - `block.timestamp` 조작 여지(수 초) → 마감은 분 단위 이상 여유. 마감 경계는 strict 상보 분할로 확정([ADR-009](decisions/009-deadline-boundary-strict.md)).
 - 실물 인도는 오프체인 사건 — 온체인은 검수 서명 **이후의 정산 무결성**만 보장한다.
@@ -34,7 +34,7 @@
 - [ ] reveal 재생 방지: one-shot `revealed` 플래그 + 상태 머신 (콜백 아님 — 셀프 릴레잉, [architecture.md](architecture.md) §3)
 - [ ] `FHE.makePubliclyDecryptable`은 비가역 — bestPrice·bestIdx 최종 핸들 2개 외 절대 호출 금지 (특히 개별 입찰 핸들)
 - [ ] submitBid에서 `FHE.allowThis(price)`·`FHE.allowThis(valid)` 필수 — 누락 시 finalize가 `SenderNotAllowed` revert
-- [ ] finalize 루프 HCU 깊이: tx당 ~22건 상한 — `computeTransactionHCU`로 목 테스트에서 검증 ([open-questions.md](open-questions.md) #7)
+- [x] finalize 루프 HCU 깊이: n=22 성공/n=23 revert 실측(2026-07-10), `MAX_BIDS = 20` 상한 + 21건째 revert 테스트로 커버 (ADR-011)
 - [ ] NFT/토큰이 아닌 ETH 보증금이므로 `msg.value == FIXED_DEPOSIT` 정확 일치 검사
 - [ ] 마감 경계: `now < bidDeadline` 제출 / `now >= bidDeadline` 개찰 상보 분할 (ADR-009), 경계 블록 테스트
 - [ ] floorPrice > 0일 때만 하한 검사 활성 (ADR-008), 미달 입찰 무효 배제 테스트

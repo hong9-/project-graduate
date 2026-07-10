@@ -38,7 +38,7 @@
 
 1. **C1. 조달 라이프사이클 온체인 통합** (주 기여) — §1 문장
 2. **C2. 조달 특화 설계 결정과 근거의 체계화** — 고정 보증금(예치액=입찰가 힌트 차단, [ADR-004](decisions/004-fixed-deposit.md)) · 무효 여부까지 비공개인 허수 입찰 필터 · strict `FHE.lt`로 동률 규칙 자연 성립 · 패자 제안서 영구 미공개(AES+IPFS, [ADR-003](decisions/003-proposal-aes-ipfs.md)) · 2-of-3 검수([ADR-005](decisions/005-inspection-2of3.md))
-3. **C3. 위협모델 정밀화** — 전원 무효 유찰 누출 정리 · 입력 검증의 실제 신뢰 앵커(ZKPoK는 오프체인, 온체인은 코프로세서 attestation 서명 검증) · finalize O(n) HCU 스케일 한계와 대응([open-questions #7](open-questions.md))
+3. **C3. 위협모델 정밀화** — 전원 무효 유찰 누출 정리 · 입력 검증의 실제 신뢰 앵커(ZKPoK는 오프체인, 온체인은 코프로세서 attestation 서명 검증) · finalize O(n) HCU 스케일 한계 실측과 MAX_BIDS 대응([ADR-011](decisions/011-max-bids-cap.md))
 4. **C4. 설계 공간 기각 매트릭스** — 단일 prover/입찰자 MPC/위원회 위임/FHE-내-prover 전 칸 닫힘, FHE 위원회 모델이 유일 실용해임을 논증
 5. **C5. Sepolia 실증과 측정** (구현 후) — §6의 데이터
 
@@ -60,8 +60,9 @@
 ## 6. 측정·수집 체크리스트 (구현 중 채울 것)
 
 - [x] **HCU 이론치 (2026-07-09, 공식 비용표 기반 — C3 재료)**: 개찰 루프 1회 = 글로벌 281k HCU(lt 146k + and 25k + select64 55k + select32 55k), 순차 깊이 +226k/건. 한도 글로벌 20M·깊이 5M/tx → **깊이 한도가 지배, tx당 22건 상한** (글로벌로는 71건 — 병렬성 대비 순차 체인이 3.2배 먼저 소진). 입력 검증은 HCU 0. 출처: docs.zama.org HCU 페이지 + HCULimit.sol 상수 대조
+- [x] **HCU 목 실측 (2026-07-10, `computeTransactionHCU` — C3/C5 재료)**: finalize n=5 → global 1,405,224·depth 1,130,032 (이론 1,405,000/1,130,000 + trivialEncrypt 오차 ≤224 — 사실상 정확 일치). **경계 실측: n=22 성공(depth 4,972,032 ≤ 5M), n=23 revert(HCUTransactionDepthLimitExceeded)** — "순차 깊이가 지배, tx당 22건" 명제가 실행 환경에서 그대로 재현됨. 테스트: test/SealedProcurement.ts
 - [ ] submitBid 가스 (평문 대비 오버헤드 %)
-- [ ] finalize 가스·**HCU 실측**: n = 1, 3, 5, 10, 20 입찰 스케일 곡선 (`hre.fhevm.computeTransactionHCU`로 측정) — 위 이론치와 대조, #7 상한값 확정 근거
+- [ ] finalize **가스** 스케일 곡선 (n = 1, 3, 5, 10, 20) — HCU는 실측 완료, 가스는 Sepolia에서
 - [ ] eaddress vs euint32 인덱스 추적 HCU·가스 비교 벤치 — **구현은 euint32 인덱스로 확정([ADR-007](decisions/007-winner-index-euint32.md), 2026-07-09)**, 벤치는 별도 스크립트로 측정해 평가 절(C5)과 설계 선택 정당화에 사용
 - [ ] 공개(reveal) 지연: makePubliclyDecryptable tx → publicDecrypt 응답 → reveal tx 확정까지 (구 "콜백 지연" 항목 — 셀프 릴레잉으로 측정 구간 재정의)
 - [ ] 클라이언트: 암호화+ZKPoK 생성 시간, inputProof 크기
