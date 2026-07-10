@@ -9,9 +9,15 @@ type Signers = {
   bidders: HardhatEthersSigner[];
 };
 
-const MAX_BUDGET = 10_000n;
+const GWEI = 1_000_000_000n; // prices are uint64 gwei (ADR-019)
+const MAX_BUDGET = 10_000n; // gwei
+const ESCROW = MAX_BUDGET * GWEI; // wei escrowed at notice (ADR-013)
 const DEPOSIT = ethers.parseEther("0.5");
+const BOND_RATE = 1_000n; // 10% in basis points
 const BID_WINDOW = 3600;
+const REVEAL_TIMEOUT = 3600;
+const CONTRACTING_WINDOW = 3600;
+const DELIVERY_WINDOW = 3600;
 const IDX_SENTINEL = 4294967295n; // type(uint32).max
 const PRICE_SENTINEL = 18446744073709551615n; // type(uint64).max
 
@@ -34,7 +40,8 @@ describe("SealedProcurement", function () {
     await deploy();
   });
 
-  async function deploy(floorPrice: bigint = 0n, maxBudget: bigint = MAX_BUDGET) {
+  async function deploy(opts: { floorPrice?: bigint; deposit?: bigint; rate?: bigint } = {}) {
+    const { floorPrice = 0n, deposit = DEPOSIT, rate = BOND_RATE } = opts;
     const now = (await ethers.provider.getBlock("latest"))!.timestamp;
     bidDeadline = now + BID_WINDOW;
     const factory = (await ethers.getContractFactory("SealedProcurement")) as SealedProcurement__factory;
@@ -42,25 +49,33 @@ describe("SealedProcurement", function () {
       .connect(signers.buyer)
       .deploy(
         signers.arbiter.address,
-        maxBudget,
+        MAX_BUDGET,
         floorPrice,
         bidDeadline,
-        bidDeadline + BID_WINDOW,
-        DEPOSIT,
+        deposit,
+        rate,
+        REVEAL_TIMEOUT,
+        CONTRACTING_WINDOW,
+        DELIVERY_WINDOW,
+        { value: ESCROW },
       )) as SealedProcurement;
     contractAddress = await contract.getAddress();
   }
 
-  async function bid(bidder: HardhatEthersSigner, price: bigint, value: bigint = DEPOSIT) {
-    const enc = await fhevm.createEncryptedInput(contractAddress, bidder.address).add64(price).encrypt();
-    const hash = ethers.keccak256(ethers.toUtf8Bytes(`proposal of ${bidder.address}: ${price}`));
-    return contract
-      .connect(bidder)
-      .submitBid(enc.handles[0], enc.inputProof, hash, `ipfs://cid-${bidder.address}`, { value });
+  async function bid(bidder: HardhatEthersSigner, priceGwei: bigint, value?: bigint) {
+    const enc = await fhevm.createEncryptedInput(contractAddress, bidder.address).add64(priceGwei).encrypt();
+    const hash = ethers.keccak256(ethers.toUtf8Bytes(`proposal of ${bidder.address}: ${priceGwei}`));
+    return contract.connect(bidder).submitBid(enc.handles[0], enc.inputProof, hash, `ipfs://cid-${bidder.address}`, {
+      value: value ?? (await contract.fixedDeposit()),
+    });
   }
 
   async function closeBidding() {
     await network.provider.send("evm_setNextBlockTimestamp", [bidDeadline]);
+  }
+
+  async function warpTo(ts: bigint | number) {
+    await network.provider.send("evm_setNextBlockTimestamp", [Number(ts)]);
   }
 
   async function decryptResult() {
@@ -81,76 +96,56 @@ describe("SealedProcurement", function () {
     return { clearPrice, clearIdx };
   }
 
-  it("lowest bid wins; losers refunded, winner deposit held (spec §5 verification example)", async function () {
-    const [a, b, c] = signers.bidders;
-    await bid(a, 1000n);
-    await bid(b, 800n);
-    await bid(c, 900n);
+  /** winner posts the bond; returns the top-up that was required */
+  async function contractAsWinner(w: HardhatEthersSigner) {
+    const required = await contract.performanceBond();
+    const topUp = required - (await contract.fixedDeposit());
+    await (await contract.connect(w).depositPerformanceBond({ value: topUp })).wait();
+    return { required, topUp };
+  }
 
-    const { clearPrice, clearIdx } = await finalizeAndReveal();
-    expect(clearIdx).to.eq(1n);
-    expect(clearPrice).to.eq(800n);
-    expect(await contract.winner()).to.eq(b.address);
-    expect(await contract.winningPrice()).to.eq(800n);
-    expect(await contract.phase()).to.eq(3n); // Revealed
+  async function expectEscrowDrained(parties: HardhatEthersSigner[]) {
+    for (const p of parties) {
+      if ((await contract.pendingReturns(p.address)) > 0n) {
+        await contract.connect(p).withdraw();
+      }
+    }
+    expect(await ethers.provider.getBalance(contractAddress)).to.eq(0n);
+  }
 
-    // losers pull their deposit back
-    expect(await contract.pendingReturns(a.address)).to.eq(DEPOSIT);
-    expect(await contract.pendingReturns(b.address)).to.eq(0n); // winner: held for performance bond (#8)
-    await expect(contract.connect(a).withdraw()).to.changeEtherBalance(a, DEPOSIT);
-    await expect(contract.connect(c).withdraw()).to.changeEtherBalance(c, DEPOSIT);
-    await expect(contract.connect(b).withdraw()).to.be.revertedWithCustomError(contract, "NothingToWithdraw");
-    expect(await ethers.provider.getBalance(contractAddress)).to.eq(DEPOSIT);
+  // ── notice / bidding ──
+
+  it("constructor requires the full budget escrow (gwei-scaled) and sane params", async function () {
+    const now = (await ethers.provider.getBlock("latest"))!.timestamp;
+    const factory = (await ethers.getContractFactory("SealedProcurement")) as SealedProcurement__factory;
+    const args = [
+      signers.arbiter.address,
+      MAX_BUDGET,
+      0n,
+      now + BID_WINDOW,
+      DEPOSIT,
+      BOND_RATE,
+      REVEAL_TIMEOUT,
+      CONTRACTING_WINDOW,
+      DELIVERY_WINDOW,
+    ] as const;
+    await expect(factory.connect(signers.buyer).deploy(...args, { value: ESCROW - 1n })).to.be.revertedWithCustomError(
+      factory,
+      "WrongEscrow",
+    );
+    await expect(
+      factory.connect(signers.arbiter).deploy(...args, { value: ESCROW }), // arbiter == buyer
+    ).to.be.revertedWithCustomError(factory, "BadParams");
+    const zeroDeposit = [...args] as unknown[];
+    zeroDeposit[4] = 0n; // fixedDeposit = 0 must be rejected
+    await expect(
+      factory.connect(signers.buyer).deploy(...(zeroDeposit as typeof args), { value: ESCROW }),
+    ).to.be.revertedWithCustomError(factory, "BadParams");
   });
 
-  it("no bidders -> failed tender without reveal round-trip", async function () {
-    await closeBidding();
-    await expect(contract.finalize()).to.emit(contract, "NoValidBid");
-    expect(await contract.phase()).to.eq(7n); // Failed
-  });
-
-  it("single bidder wins normally", async function () {
-    const [a] = signers.bidders;
-    await bid(a, 4321n);
-    const { clearPrice, clearIdx } = await finalizeAndReveal();
-    expect(clearIdx).to.eq(0n);
-    expect(clearPrice).to.eq(4321n);
-    expect(await contract.winner()).to.eq(a.address);
-  });
-
-  it("tie: earlier bid wins (strict lt, ADR-009/spec §4)", async function () {
-    const [a, b] = signers.bidders;
-    await bid(a, 500n);
-    await bid(b, 500n);
-    const { clearIdx } = await finalizeAndReveal();
-    expect(clearIdx).to.eq(0n);
-    expect(await contract.winner()).to.eq(a.address);
-  });
-
-  it("all bids over budget -> sentinel decrypts, failed tender, everyone refunded", async function () {
-    const [a, b] = signers.bidders;
-    await bid(a, MAX_BUDGET + 1n);
-    await bid(b, 99_999n);
-
-    await closeBidding();
-    await (await contract.finalize()).wait();
-    const { clearPrice, clearIdx, proof } = await decryptResult();
-    expect(clearIdx).to.eq(IDX_SENTINEL);
-    expect(clearPrice).to.eq(PRICE_SENTINEL);
-
-    await expect(contract.reveal(clearPrice, clearIdx, proof)).to.emit(contract, "NoValidBid");
-    expect(await contract.phase()).to.eq(7n); // Failed
-    await expect(contract.connect(a).withdraw()).to.changeEtherBalance(a, DEPOSIT);
-    await expect(contract.connect(b).withdraw()).to.changeEtherBalance(b, DEPOSIT);
-  });
-
-  it("invalid bid is excluded silently (over budget among valid ones)", async function () {
-    const [a, b] = signers.bidders;
-    await bid(a, MAX_BUDGET + 1n); // invalid, but cheaper than b
-    await bid(b, 9000n);
-    const { clearPrice, clearIdx } = await finalizeAndReveal();
-    expect(clearIdx).to.eq(1n);
-    expect(clearPrice).to.eq(9000n);
+  it("buyer and arbiter cannot bid (would break 2-of-3 vote counting)", async function () {
+    await expect(bid(signers.buyer, 1000n)).to.be.revertedWithCustomError(contract, "PartyCannotBid");
+    await expect(bid(signers.arbiter, 1000n)).to.be.revertedWithCustomError(contract, "PartyCannotBid");
   });
 
   it("duplicate bid reverts", async function () {
@@ -174,8 +169,83 @@ describe("SealedProcurement", function () {
     await expect(contract.finalize()).to.emit(contract, "RevealReady");
   });
 
+  // ── tally / reveal ──
+
+  it("lowest bid wins; losers and buyer surplus refunded, winner deposit held (spec §5)", async function () {
+    const [a, b, c] = signers.bidders;
+    await bid(a, 1000n);
+    await bid(b, 800n);
+    await bid(c, 900n);
+
+    const { clearPrice, clearIdx } = await finalizeAndReveal();
+    expect(clearIdx).to.eq(1n);
+    expect(clearPrice).to.eq(800n);
+    expect(await contract.winner()).to.eq(b.address);
+    expect(await contract.winningPrice()).to.eq(800n);
+    expect(await contract.phase()).to.eq(3n); // Revealed
+
+    // losers pull their deposit back; buyer gets the budget surplus in wei (ADR-013/019)
+    expect(await contract.pendingReturns(a.address)).to.eq(DEPOSIT);
+    expect(await contract.pendingReturns(b.address)).to.eq(0n); // winner: held for bond conversion (ADR-012)
+    expect(await contract.pendingReturns(signers.buyer.address)).to.eq((MAX_BUDGET - 800n) * GWEI);
+    await expect(contract.connect(a).withdraw()).to.changeEtherBalance(a, DEPOSIT);
+    await expect(contract.connect(c).withdraw()).to.changeEtherBalance(c, DEPOSIT);
+    await expect(contract.connect(b).withdraw()).to.be.revertedWithCustomError(contract, "NothingToWithdraw");
+  });
+
+  it("no bidders -> failed tender, buyer refunded without reveal round-trip", async function () {
+    await closeBidding();
+    await expect(contract.finalize()).to.emit(contract, "NoValidBid");
+    expect(await contract.phase()).to.eq(7n); // Failed
+    expect(await contract.pendingReturns(signers.buyer.address)).to.eq(ESCROW);
+    await expectEscrowDrained([signers.buyer]);
+  });
+
+  it("single bidder wins normally", async function () {
+    const [a] = signers.bidders;
+    await bid(a, 4321n);
+    const { clearPrice, clearIdx } = await finalizeAndReveal();
+    expect(clearIdx).to.eq(0n);
+    expect(clearPrice).to.eq(4321n);
+    expect(await contract.winner()).to.eq(a.address);
+  });
+
+  it("tie: earlier bid wins (strict lt, spec §4)", async function () {
+    const [a, b] = signers.bidders;
+    await bid(a, 500n);
+    await bid(b, 500n);
+    const { clearIdx } = await finalizeAndReveal();
+    expect(clearIdx).to.eq(0n);
+    expect(await contract.winner()).to.eq(a.address);
+  });
+
+  it("all bids over budget -> sentinel, failed tender, everyone refunded, escrow drains", async function () {
+    const [a, b] = signers.bidders;
+    await bid(a, MAX_BUDGET + 1n);
+    await bid(b, 99_999n);
+
+    await closeBidding();
+    await (await contract.finalize()).wait();
+    const { clearPrice, clearIdx, proof } = await decryptResult();
+    expect(clearIdx).to.eq(IDX_SENTINEL);
+    expect(clearPrice).to.eq(PRICE_SENTINEL);
+
+    await expect(contract.reveal(clearPrice, clearIdx, proof)).to.emit(contract, "NoValidBid");
+    expect(await contract.phase()).to.eq(7n); // Failed
+    await expectEscrowDrained([a, b, signers.buyer]);
+  });
+
+  it("invalid bid is excluded silently (over budget among valid ones)", async function () {
+    const [a, b] = signers.bidders;
+    await bid(a, MAX_BUDGET + 1n); // invalid, but cheaper than b
+    await bid(b, 9000n);
+    const { clearPrice, clearIdx } = await finalizeAndReveal();
+    expect(clearIdx).to.eq(1n);
+    expect(clearPrice).to.eq(9000n);
+  });
+
   it("floorPrice > 0 excludes dumping bids; floorPrice == 0 disables the check (ADR-008)", async function () {
-    await deploy(100n);
+    await deploy({ floorPrice: 100n });
     const [a, b] = signers.bidders;
     await bid(a, 50n); // below floor -> invalid
     await bid(b, 200n);
@@ -183,7 +253,7 @@ describe("SealedProcurement", function () {
     expect(clearIdx).to.eq(1n);
     expect(clearPrice).to.eq(200n);
 
-    await deploy(0n);
+    await deploy();
     await bid(a, 50n);
     const res = await finalizeAndReveal();
     expect(res.clearIdx).to.eq(0n);
@@ -207,10 +277,8 @@ describe("SealedProcurement", function () {
     await closeBidding();
     await (await contract.finalize()).wait();
     const { clearIdx, proof } = await decryptResult();
-    // claim a lower winning price than the real one
-    await expect(contract.reveal(1n, clearIdx, proof)).to.be.reverted;
-    // claim a different winner index
-    await expect(contract.reveal(800n, 0n, proof)).to.be.reverted;
+    await expect(contract.reveal(1n, clearIdx, proof)).to.be.reverted; // lower price
+    await expect(contract.reveal(800n, 0n, proof)).to.be.reverted; // different winner
   });
 
   it("finalize before deadline and double finalize revert", async function () {
@@ -222,7 +290,172 @@ describe("SealedProcurement", function () {
     await expect(contract.finalize()).to.be.revertedWithCustomError(contract, "WrongPhase");
   });
 
-  it("measures finalize HCU for #7 (theory: 281k global / 226k depth per bid)", async function () {
+  // ── reveal escape hatch (ADR-014/017) ──
+
+  it("abortReveal is anchored to finalize, not bidDeadline (griefing regression)", async function () {
+    const [a, b] = signers.bidders;
+    await bid(a, 1000n);
+    await bid(b, 900n);
+
+    // attacker waits far past bidDeadline + revealTimeout BEFORE finalizing
+    await warpTo(bidDeadline + 3 * REVEAL_TIMEOUT);
+    await (await contract.finalize()).wait();
+    // immediate abort must fail: the clock starts at finalize (ADR-017)
+    await expect(contract.abortReveal()).to.be.revertedWithCustomError(contract, "TooEarlyToAbort");
+
+    const finalizedAt = await contract.finalizedAt();
+    await warpTo(finalizedAt + BigInt(REVEAL_TIMEOUT));
+    await expect(contract.abortReveal()).to.emit(contract, "RevealAborted");
+    expect(await contract.phase()).to.eq(7n); // Failed
+
+    // a late valid proof can no longer land (one-shot consistency)
+    const { clearPrice, clearIdx, proof } = await decryptResult();
+    await expect(contract.reveal(clearPrice, clearIdx, proof)).to.be.revertedWithCustomError(contract, "WrongPhase");
+    await expectEscrowDrained([a, b, signers.buyer]);
+  });
+
+  // ── contracting / inspection / settlement (ADR-012/013/015/017/018) ──
+
+  it("full lifecycle: bond floored at deposit (zero top-up), 2 approvals, settle; escrow drains", async function () {
+    const [a, b, c] = signers.bidders;
+    await bid(a, 1000n);
+    await bid(b, 800n);
+    await bid(c, 900n);
+    await finalizeAndReveal(); // winner b at 800 gwei
+
+    // rate bond (80 gwei in wei) < fixedDeposit -> floored at the deposit (ADR-018)
+    expect(await contract.performanceBond()).to.eq(DEPOSIT);
+    await expect(contract.connect(b).depositPerformanceBond({ value: 0 }))
+      .to.emit(contract, "PerformanceBondDeposited")
+      .withArgs(b.address, DEPOSIT);
+    expect(await contract.phase()).to.eq(4n); // Contracted
+
+    await contract.connect(signers.buyer).submitInspection(true);
+    await contract.connect(signers.arbiter).submitInspection(true);
+    expect(await contract.phase()).to.eq(5n); // Inspected
+
+    await expect(contract.settle())
+      .to.emit(contract, "Settled")
+      .withArgs(b.address, 800n * GWEI);
+    expect(await contract.pendingReturns(b.address)).to.eq(800n * GWEI + DEPOSIT);
+    await expect(contract.settle()).to.be.revertedWithCustomError(contract, "WrongPhase"); // double settle
+    await expect(contract.forfeit()).to.be.revertedWithCustomError(contract, "WrongPhase"); // forfeit after settle
+    await expectEscrowDrained([a, b, c, signers.buyer]);
+  });
+
+  it("bond top-up path: pays max(rate bond, deposit) minus converted deposit", async function () {
+    await deploy({ deposit: 10n }); // tiny deposit -> rate bond dominates
+    const [a] = signers.bidders;
+    await bid(a, 800n);
+    await finalizeAndReveal();
+
+    const rateBond = (800n * GWEI * BOND_RATE) / 10_000n; // 80 gwei in wei
+    expect(await contract.performanceBond()).to.eq(rateBond);
+    await expect(contract.connect(a).depositPerformanceBond({ value: rateBond - 11n })).to.be.revertedWithCustomError(
+      contract,
+      "WrongBond",
+    );
+    await expect(contract.connect(a).depositPerformanceBond({ value: rateBond - 10n }))
+      .to.emit(contract, "PerformanceBondDeposited")
+      .withArgs(a.address, rateBond);
+  });
+
+  it("only the winner may post the bond, only within the contracting window (strict boundary)", async function () {
+    const [a, b] = signers.bidders;
+    await bid(a, 800n);
+    await bid(b, 900n);
+    await finalizeAndReveal(); // winner a
+
+    await expect(contract.connect(b).depositPerformanceBond({ value: 0 })).to.be.revertedWithCustomError(
+      contract,
+      "NotWinner",
+    );
+    // at exactly revealedAt + contractingWindow: contracting closed AND forfeit open (complementary)
+    const revealedAt = await contract.revealedAt();
+    await warpTo(revealedAt + BigInt(CONTRACTING_WINDOW));
+    await expect(contract.connect(a).depositPerformanceBond({ value: 0 })).to.be.revertedWithCustomError(
+      contract,
+      "ContractingClosed",
+    );
+    await expect(contract.forfeit()).to.emit(contract, "Forfeited").withArgs(a.address, DEPOSIT);
+    // buyer: budget surplus + payment back + winner's deposit as penalty
+    expect(await contract.pendingReturns(signers.buyer.address)).to.eq(
+      (MAX_BUDGET - 800n) * GWEI + 800n * GWEI + DEPOSIT,
+    );
+    await expectEscrowDrained([a, b, signers.buyer]);
+  });
+
+  it("votes are revocable; a revoked rejection can still pass inspection (ADR-015)", async function () {
+    const [a] = signers.bidders;
+    await bid(a, 800n);
+    await finalizeAndReveal();
+    await contractAsWinner(a);
+
+    await expect(contract.connect(a).submitInspection(true)).to.emit(contract, "InspectionSigned");
+    await expect(contract.connect(signers.bidders[1]).submitInspection(true)).to.be.revertedWithCustomError(
+      contract,
+      "NotInspector",
+    );
+
+    // buyer rejects, then revokes to approve -> inspection passes (2 approvals)
+    await contract.connect(signers.buyer).submitInspection(false);
+    await expect(contract.forfeit()).to.be.revertedWithCustomError(contract, "ForfeitNotAvailable");
+    await contract.connect(signers.buyer).submitInspection(true);
+    expect(await contract.phase()).to.eq(5n); // Inspected
+  });
+
+  it("two standing rejections forfeit the bond to the buyer early; escrow drains", async function () {
+    const [a] = signers.bidders;
+    await bid(a, 800n);
+    await finalizeAndReveal();
+    const { required } = await contractAsWinner(a);
+
+    await contract.connect(signers.buyer).submitInspection(false);
+    await contract.connect(signers.arbiter).submitInspection(false);
+    await expect(contract.forfeit()).to.emit(contract, "Forfeited").withArgs(a.address, required);
+    expect(await contract.phase()).to.eq(7n); // Failed
+    await expectEscrowDrained([a, signers.buyer]);
+  });
+
+  it("delivery window ends without two approvals -> inspection closed, forfeit (strict boundary)", async function () {
+    const [a] = signers.bidders;
+    await bid(a, 800n);
+    await finalizeAndReveal();
+    await contractAsWinner(a);
+    await contract.connect(signers.buyer).submitInspection(true); // only one approval
+
+    await expect(contract.forfeit()).to.be.revertedWithCustomError(contract, "ForfeitNotAvailable");
+    const contractedAt = await contract.contractedAt();
+    await warpTo(contractedAt + BigInt(DELIVERY_WINDOW));
+    await expect(contract.connect(signers.arbiter).submitInspection(true)).to.be.revertedWithCustomError(
+      contract,
+      "InspectionClosed",
+    );
+    await expect(contract.forfeit()).to.emit(contract, "Forfeited");
+  });
+
+  it("winner never contracts -> deposit forfeited after the contracting window; escrow drains", async function () {
+    const [a] = signers.bidders;
+    await bid(a, 800n);
+    await finalizeAndReveal();
+
+    await expect(contract.forfeit()).to.be.revertedWithCustomError(contract, "ForfeitNotAvailable");
+    const revealedAt = await contract.revealedAt();
+    await warpTo(revealedAt + BigInt(CONTRACTING_WINDOW));
+    await expect(contract.forfeit()).to.emit(contract, "Forfeited").withArgs(a.address, DEPOSIT);
+    await expectEscrowDrained([a, signers.buyer]);
+  });
+
+  it("settle requires the Inspected phase", async function () {
+    const [a] = signers.bidders;
+    await bid(a, 800n);
+    await finalizeAndReveal();
+    await expect(contract.settle()).to.be.revertedWithCustomError(contract, "WrongPhase");
+  });
+
+  // ── HCU (ADR-011) ──
+
+  it("measures finalize HCU (theory: 281k global / 226k depth per bid)", async function () {
     const n = 5;
     for (let i = 0; i < n; i++) {
       await bid(signers.bidders[i], BigInt(1000 + i));
