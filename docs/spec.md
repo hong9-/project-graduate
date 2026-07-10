@@ -17,6 +17,7 @@
 - 입찰자 익명성 — 참여 사실·주소는 평문 공개 (조달 관행과 일치)
 - 참여자 수 은닉
 - 범용 NFT 최고가/Vickrey 경매 — 보류, [research/fhe_auction_zkp_handoff.md](research/fhe_auction_zkp_handoff.md) 참조
+- 최고가 경매 모드 — v1 코드 미반영. 비교 연산자·초기값·유효 조건 치환만으로 전환 가능함을 설계 문서로만 서술 ([ADR-010](decisions/010-reverse-mode-docs-only.md))
 - 차순위 낙찰 — 1위 미이행 시 재공고 ([ADR-006](decisions/006-no-second-place-v1.md))
 - 퍼블릭 멤풀 검열/프론트러닝 완전 방지
 
@@ -35,6 +36,8 @@
 | 보증금 | 전원 동일 고정액 (예: 추정가격의 5%) | 예치액이 입찰가 힌트가 되는 것을 차단 ([ADR-004](decisions/004-fixed-deposit.md)) |
 | 환불 | pull 패턴 (pendingReturns + withdraw) | push 송금은 DoS 벡터 |
 | 허수 입찰 필터 | 제출 시 `FHE.le(price, maxBudget)` → ebool 유효 플래그로 보관, 개찰에서 자동 배제. 어느 입찰이 무효였는지도 비공개 — 예외: 전원 무효 유찰 시 전원 초과 사실이 드러남([threat-model.md](threat-model.md) §1) | 무효 여부 자체가 정보 누출 |
+| 덤핑 하한 | 공고 파라미터 `floorPrice` (0이면 비활성). `floorPrice > 0`이면 유효 플래그에 `FHE.ge(price, floorPrice)` AND — 하한 미달도 무효 사실 비공개로 배제 | [ADR-008](decisions/008-floorprice-optional-param.md) |
+| 마감 경계 | 제출은 `now < bidDeadline`, 개찰은 `now >= bidDeadline` — 상보 분할로 동시 가능 블록 없음 | [ADR-009](decisions/009-deadline-boundary-strict.md) |
 | 동률 처리 | 먼저 제출한 유효 입찰 우선 — strict `FHE.lt` 비교로 자연 성립 | deterministic, 구현 비용 0. VRF·commitmentHash 방식 기각 |
 | 중복 입찰 | 주소당 1회 (`hasBid` 매핑) | |
 | 공고 파라미터 | maxBudget·마감 시각·보증금액은 공고 후 변경 불가 | |
@@ -48,7 +51,8 @@
 4. 유효 입찰 0건 (전원 maxBudget 초과) → winner가 `address(0)`, best가 `uint64.max`로 복호화됨 → 유찰 처리 + 전원 보증금 환불
 5. 중복 입찰 시도 → revert
 6. 보증금 불일치 → revert
-7. 마감 후 제출 → revert
+7. 마감 후 제출 → revert (경계: `timestamp == bidDeadline` 블록에서 제출 revert + finalize 성공, ADR-009)
+8. floorPrice 미달 입찰 → 무효로 개찰에서 배제 (사실 비공개) / `floorPrice == 0`이면 하한 검사 생략 (ADR-008)
 
 ### 검증 예시 (최저가 조달)
 

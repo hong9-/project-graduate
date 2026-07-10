@@ -12,18 +12,32 @@
 - [x] 핵심 설계 결정 6건 확정 — [decisions/](decisions/)
 - [x] AI 문서 체계 구축 (AGENTS.md + docs/)
 - [x] docs/research 리뷰 지적 반영 (2026-07-09) — 아카이브 배너·경로 수정, threat-model에 전원 무효 유찰 누출 명시, open-questions #7(HCU 한도) 신설, ADR-002에 nullifier 기각 사유 보강. 베이스라인 커밋: `a110ea4`
+- [x] 입력 ZKP(inputProof) 구조 검증 (2026-07-09) — 실체는 "클라이언트 ZKPoK → 코프로세서 오프체인 검증·서명 → 온체인은 attestation 서명 검증" 2단계. KMS는 litepaper 기준 13노드 2/3 다수결(open-questions #4 후보값, 미확정)
+- [x] 공동 ZKP(collaborative zk-SNARK) 방식 검토 후 기각 — [research/collaborative-zkp-note.md](research/collaborative-zkp-note.md)
+- [x] 선행 사례 조사 — [research/prior-art-survey.md](research/prior-art-survey.md). 최근접: Cipherbid(데모, 라이프사이클 없음)·CBT 2020 MPC 조달. 차별점: 조달 라이프사이클 온체인 통합
+- [x] 논문 대비 노트 신설 — [thesis-notes.md](thesis-notes.md) (기여 주장·비교표·측정 체크리스트, 수시 갱신 문서로 문서 지도 등록)
+- [x] 데이터 모델 기준안 (2026-07-09) — [data-model.md](data-model.md): ZKP 입력 2단계 구조, storage, 트랜잭션 페이로드, 이벤트, 오프체인 포맷. 승자 추적 euint32 인덱스 확정([ADR-007](decisions/007-winner-index-euint32.md)). architecture(입력 검증 2단계)·threat-model(위원회 신뢰 앵커) 반영. KMS 수치는 후보값 기재, 작업 1 재확인(#4). 미결 신규: #8(이행보증금), #9(키 전달 확인)
+
+- [x] 설계 결정 3건 확정 (2026-07-09) — floorPrice 공고 파라미터 채택([ADR-008](decisions/008-floorprice-optional-param.md)), 마감 경계 strict 상보 분할([ADR-009](decisions/009-deadline-boundary-strict.md)), 방향 반전은 문서 서술만([ADR-010](decisions/010-reverse-mode-docs-only.md)). open-questions 구 #2·#5·#6 삭제(번호 재부여 없음), spec §4·§5, data-model, threat-model 반영 완료
+
+- [x] **작업 1: fhEVM 환경 검증 완료 (2026-07-09)** — 리서치 에이전트 3개 병렬 조사(Solidity API/ACL, 복호화/KMS, HCU/SDK), 전부 공식 소스(0.11.1 npm 타볼·GitHub 소스·docs.zama.org·Sepolia 온체인 eth_call) 검증. 핵심 발견:
+  - `@fhevm/solidity` 0.11.1 / pragma ^0.8.24. 타입·연산 전부 존재(select eaddress 포함, 비교는 스칼라 오버로드 있음). **`SepoliaConfig` 제거됨 → `ZamaEthereumConfig` 상속** (chainid 자동 분기)
+  - **`FHE.allowThis`는 submitBid에서 필수** (연산 결과는 transient 권한만 자동 부여 — 누락 시 finalize revert)
+  - **오라클 콜백(requestDecryption+requestId) v0.9에서 제거 → 셀프 릴레잉 공개 플로우로 데이터 모델 §3·상태 머신 교체** (makePubliclyDecryptable+이벤트 → 오프체인 publicDecrypt → 무권한 reveal + checkSignatures + one-shot 플래그). #12 쟁점 재정의(콜백 미도착 모드 소멸, 가용성 리스크만 잔존)
+  - **HCU: 깊이 한도(5M/tx)가 지배 → finalize tx당 ~22건 상한** (루프당 글로벌 281k·깊이 226k). #7에 수치 기재, 결정 대기
+  - **구 #4 확정**: KMS 13노드 2/3 MPC, 온체인 검증 임계값 7/13 (Sepolia KMSVerifier 실측) → threat-model §2 기재, open-questions에서 삭제
+  - 반영: architecture.md(§1·2·3·4 전면), data-model.md(⚠ 전부 해소), threat-model.md, thesis-notes.md(§5·6·7)
+
+- [x] **작업 2: 스캐폴딩 완료 (2026-07-09)** — fhevm-hardhat-template을 리포 루트에 이식(@fhevm/solidity ^0.11.1, @fhevm/hardhat-plugin ^0.4.2, solc 0.8.27/cancun). `npm run compile` + `npm test` 통과(FHECounter 목 테스트 3건). package.json 프로젝트 정보 교체, README 프로젝트용 교체, AGENTS.md 명령어 섹션 기록. 템플릿 예제(FHECounter.sol, 관련 test/tasks/deploy)는 SealedProcurement 구현 후 제거 예정. 커밋은 미실행(사용자 요청 시)
 
 ## 다음 작업 (순서대로)
-
-1. **fhEVM 환경 검증** — 최신 버전·import 경로·타입명(euint64, eaddress, externalEuint64), `FHE.select`의 eaddress 지원 여부, 복호화 요청/콜백(Gateway/Oracle) 최신 패턴, tx당 HCU 한도 수치와 연산별 비용([open-questions.md](open-questions.md) #7), 제출 시 저장하는 price/valid 핸들의 `FHE.allowThis` 필요 여부(스켈레톤은 finalize에서만 호출)를 공식 문서·GitHub에서 확인. 결과로 architecture.md 갱신
-   - https://docs.zama.org / https://github.com/zama-ai/fhevm
-2. Hardhat + fhEVM 공식 템플릿으로 스캐폴딩 → AGENTS.md 명령어 섹션 기록
-3. `SealedProcurement.sol` 1·2단계(입찰·개찰) 구현 + 로컬/목 테스트
-4. KMS 복호화 콜백 + pull 환불 구현
+3. `SealedProcurement.sol` 1·2단계(입찰·개찰) 구현 + 로컬/목 테스트 — 데이터 구조 기준: [data-model.md](data-model.md). 목 테스트에서 `computeTransactionHCU`로 finalize HCU 실측(#7 상한 확정 근거)
+4. 셀프 릴레잉 reveal(checkSignatures + one-shot 플래그) + pull 환불 구현
 5. 3단계 이행 에스크로 (2-of-3 검수, ADR-005)
 6. 클라이언트 유틸: relayer SDK 입찰가 암호화 + inputProof, PDF AES 암호화 → IPFS 업로드
 7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부)
 
 ## 블로커 / 메모
 
-- 없음. 단, 작업 3 진행 중 [open-questions.md](open-questions.md) #2(floorPrice), #5(마감 경계), #7(HCU 대응)이 필요해지면 사용자 확인 필요.
+- 없음. 단, 작업 3 진행 중 [open-questions.md](open-questions.md) #7(HCU 대응 — 검증 수치 기재 완료, (a) 입찰 수 상한 vs (b) chunked는 사용자 결정 대기)이, 작업 4~5 진행 중 #8(이행보증금), #9(키 전달 확인), #10(발주자 대금 예치), #11(검수 거부·기한), #12(공개 지연 escape hatch — 작업 1로 쟁점 단순화됨)가 필요해지면 사용자 확인 필요. #8·#10·#12는 상호 연동이므로 묶어서 결정 권장.
+- 명세 갭 점검 (2026-07-09): 미결 #10~12 신설 — 발주자 대금 예치 함수 부재(data-model §3), 검수 명시적 거부 처리, KMS 무응답 escape hatch. 셋 다 이행 단계(작업 4~5) 착수 전 확정 대상.
