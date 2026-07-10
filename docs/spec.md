@@ -42,7 +42,11 @@
 | 중복 입찰 | 주소당 1회 (`hasBid` 매핑) | |
 | 입찰 수 상한 | `MAX_BIDS = 20` — 초과 제출 revert. 개찰 HCU 순차 깊이 한도(tx당 ~22건 실측) 대응, chunked finalize는 보류 옵션 | [ADR-011](decisions/011-max-bids-cap.md) |
 | 공고 파라미터 | maxBudget·마감 시각·보증금액은 공고 후 변경 불가 | |
-| 검수 | 2-of-3 다중서명 (발주자+낙찰자+중재자) | [ADR-005](decisions/005-inspection-2of3.md) |
+| 검수 | 2-of-3 다중서명 (발주자+낙찰자+중재자). 승인 2표 → 통과, **거부 2표 → 조기 몰수**, deliveryDeadline까지 미충족 → 몰수. 기한은 단일(인도+검수 완료), 기한 내 표 번복 허용 | [ADR-005](decisions/005-inspection-2of3.md), [ADR-015](decisions/015-inspection-early-forfeit-single-deadline.md) |
+| 이행보증금 | 낙찰가 × rate(공고 시 고정, 예 10%). 낙찰자 입찰보증금 자동 전환 + 차액 납부 | [ADR-012](decisions/012-performance-bond-rate-conversion.md) |
+| 대금 에스크로 | 발주자가 **공고 시 maxBudget 전액 예치**, 낙찰 확정 시 차액 즉시 환급 — 발주자 신뢰 불요 | [ADR-013](decisions/013-buyer-escrow-at-notice.md) |
+| 공개 타임아웃 | 마감 + revealTimeout 경과 시 누구나 `abortReveal` → 유찰·전원 환불. 최악에도 자금 잠김 없음 | [ADR-014](decisions/014-abort-reveal-timeout.md) |
+| 제안서 키 전달 | 순수 오프체인 (이행보증금 예치와 동시 이행 관례). 분쟁은 검수 거부로 흡수 | [ADR-016](decisions/016-key-delivery-offchain.md) |
 
 ## 5. 필수 엣지 케이스 (테스트 시나리오)
 

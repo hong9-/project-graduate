@@ -6,7 +6,7 @@
 
 - 참여 **사실**과 참여자 **수**는 공개 — 참가자가 극소수면 그 자체가 정보다.
 - **전원 무효 유찰의 구조적 누출**: 유효 입찰 0건 유찰이 공개되는 순간, 모든 참가자의 입찰가가 maxBudget 초과였다는 사실이 개인 단위로 드러난다(입찰자 1명이면 그 패자의 입찰가 정보가 그대로 공개). "어느 입찰이 무효였는지도 비공개" 보장의 유일한 예외 — 유찰 공개는 환불에 필수라 회피 불가.
-- KMS 임계값 위원회·코프로세서 네트워크 **가용성 의존** — relayer/KMS가 멈추면 공개(reveal) 불가 (SLA 미문서화). 단 v0.9+ 셀프 릴레잉 구조라 "콜백 미도착" 모드는 없음 — 누구나 `publicDecrypt` 재시도·reveal 제출 가능하므로 순수 가용성 리스크만 남음 (escape hatch는 [open-questions.md](open-questions.md) #12). 신뢰 모델: 13노드 중 임계값 미만 담합 가정.
+- KMS 임계값 위원회·코프로세서 네트워크 **가용성 의존** — relayer/KMS가 멈추면 공개(reveal) 불가 (SLA 미문서화). 단 v0.9+ 셀프 릴레잉 구조라 "콜백 미도착" 모드는 없음 — 누구나 `publicDecrypt` 재시도·reveal 제출 가능하므로 순수 가용성 리스크만 남고, **장기 장애 시에도 자금 잠김은 없음** (revealTimeout 후 `abortReveal` 유찰·전원 환불, [ADR-014](decisions/014-abort-reveal-timeout.md) — 남는 피해는 절차 지연·재공고 비용). 신뢰 모델: 13노드 중 임계값 미만 담합 가정.
 - FHE 연산 비용 → 저빈도·고가치(조달)에 적합, 고빈도 경매엔 부적합. 참가 규모도 **MAX_BIDS = 20으로 제한**([ADR-011](decisions/011-max-bids-cap.md) — HCU 깊이 한도) — 초대형 공개 입찰은 chunked finalize(보류 옵션) 적용 전까지 범위 밖.
 - fhEVM은 메인넷 반년 차(2025-12-30 가동) 신기술 → Sepolia 파일럿 필수, 버전 간 API 변동 가능.
 - `block.timestamp` 조작 여지(수 초) → 마감은 분 단위 이상 여유. 마감 경계는 strict 상보 분할로 확정([ADR-009](decisions/009-deadline-boundary-strict.md)).

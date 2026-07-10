@@ -2,7 +2,11 @@
 
 > **AI 에이전트 규칙: 아래 항목은 임의로 확정하지 말 것.** 구현 중 결정이 필요해지면 사용자에게 물어라. 확정되면 ADR로 옮기고 여기서 삭제한다.
 >
-> 번호는 참조 안정성을 위해 재부여하지 않는다. 확정되어 이동된 항목: 구 #2 → [ADR-008](decisions/008-floorprice-optional-param.md), 구 #5 → [ADR-009](decisions/009-deadline-boundary-strict.md), 구 #6 → [ADR-010](decisions/010-reverse-mode-docs-only.md), 구 #4(KMS 신뢰 파라미터) → 작업 1에서 온체인 실측(13서명자/임계값 7)으로 확정, [threat-model.md](threat-model.md) §2에 기재 (2026-07-09), 구 #7(HCU 대응) → [ADR-011](decisions/011-max-bids-cap.md) MAX_BIDS=20 상한으로 확정, chunked finalize는 보류 옵션 (2026-07-10)
+> 번호는 참조 안정성을 위해 재부여하지 않는다. 확정되어 이동된 항목:
+> - 구 #2 → [ADR-008](decisions/008-floorprice-optional-param.md), 구 #5 → [ADR-009](decisions/009-deadline-boundary-strict.md), 구 #6 → [ADR-010](decisions/010-reverse-mode-docs-only.md) (2026-07-09)
+> - 구 #4(KMS 신뢰 파라미터) → 작업 1에서 온체인 실측(13서명자/임계값 7)으로 확정, [threat-model.md](threat-model.md) §2에 기재 (2026-07-09)
+> - 구 #7(HCU 대응) → [ADR-011](decisions/011-max-bids-cap.md) MAX_BIDS=20, chunked는 보류 옵션 (2026-07-10)
+> - 구 #8 → [ADR-012](decisions/012-performance-bond-rate-conversion.md) 낙찰가 비율 + 입찰보증금 전환, 구 #9 → [ADR-016](decisions/016-key-delivery-offchain.md) 순수 오프체인, 구 #10 → [ADR-013](decisions/013-buyer-escrow-at-notice.md) 공고 시 maxBudget 전액 예치, 구 #11 → [ADR-015](decisions/015-inspection-early-forfeit-single-deadline.md) 거부 2표 조기 forfeit + 단일 기한, 구 #12 → [ADR-014](decisions/014-abort-reveal-timeout.md) 타임아웃 abortReveal (2026-07-10)
 
 ## 1. 보증금의 기밀 토큰(ERC-7984) 전환
 
@@ -15,33 +19,3 @@
 - 현행: v1 미포함, 재공고 ([ADR-006](decisions/006-no-second-place-v1.md))
 - 설계는 합의됨: 1·2위 동시 암호문 추적 + "1위 미이행" 조건부 복호화
 - 조건: Sepolia 파일럿에서 finalize 가스·복호화 플로우 검증 후
-
-## 8. 이행보증금 액수·재원 규칙
-
-- 쟁점: 계약 단계 `depositPerformanceBond`의 액수 기준이 미정 — [data-model.md](data-model.md) §3 #6, ADR-004는 "지불 능력은 이행보증금 + 몰수 규칙으로 담보"라고만 확정
-- 후보: (a) 낙찰가의 일정 비율(조달 관행 ~10%), (b) 공고 시 고정액, (c) 입찰보증금 전환 + 차액 납부
-- 결정 기준: 몰수 시 발주자 보전 수준, 낙찰자 자금 부담, 콜백에서의 낙찰자 입찰보증금 처리 방식과의 연동
-
-## 9. 제안서 복호화 키 전달의 온체인 확인 방식
-
-- 쟁점: 낙찰자→발주자 AES 키 전달은 오프체인(ADR-003)인데, 계약 단계 전이 조건으로 온체인 확인이 필요한가 — ADR-003 결과("계약 단계 플로우에 명시 필요")의 구체화
-- 후보: (a) 순수 오프체인 (온체인 흔적 없음, 현행 잠정), (b) 발주자 ack 이벤트/전이 조건, (c) 키 해시 커밋 온체인 기록 (분쟁 증거성 ↑, 복잡도 ↑)
-- 결정 기준: 키 미전달/오전달 분쟁 시 2-of-3 검수로 흡수 가능한지, 증거성 요구 수준
-
-## 10. 발주자 대금 예치 시점·규모
-
-- 쟁점: [data-model.md](data-model.md) §3 트랜잭션 목록에 **발주자의 계약대금 예치 함수가 없음** — `settle`이 "대금+보증금 반환"을 실행하려면 대금이 이미 에스크로에 있어야 함
-- 후보: (a) 공고 시 maxBudget 전액 예치 (발주자 자금 부담 최대, 지급 보증 최강), (b) 낙찰 확정(Revealed) 후 winningPrice 예치 — Contracted 전이 조건에 포함 (합리적이나 "발주자 잠수" 경로가 생김 → 미예치 시 낙찰자 보호 규칙 필요), (c) 검수 완료 후 지급 (에스크로 보증 무력화, 사실상 기각)
-- 결정 기준: 발주자 자금 구속 기간 vs 낙찰자의 지급 보증. (b) 채택 시 발주자 미예치 페널티(입찰 절차 비용 보상?)와 기한 규칙 필요
-
-## 11. 검수 명시적 거부·검수 기한 처리
-
-- 쟁점: `submitInspection(approve=false)`의 효과가 미정 — 현행 forfeit 조건은 "deliveryDeadline 초과 && 2-of-3 미충족"뿐. 거부 2표가 모이면 기한 전 조기 forfeit? 재인도(보완 이행) 기회 부여? 또한 인도는 됐으나 서명이 안 모이는 경우의 검수 서명 기한이 deliveryDeadline과 동일한지 별도인지 불명확
-- 후보: (a) 거부 2-of-3 → 즉시 forfeit (단순, v1 적합), (b) 거부 시 deliveryDeadline 내 재인도 허용 (조달 관행의 보완 요구와 유사, 상태 추가), 검수 기한은 (i) deliveryDeadline 단일 vs (ii) 인도 후 별도 검수 윈도
-- 결정 기준: v1 단순성 vs 조달 관행 충실도. 중재자 1인 비협조는 2-of-3 구조가 자연 흡수하므로 별도 규칙 불요
-
-## 12. 공개 단계 무기한 지연 시 escape hatch
-
-- 쟁점(작업 1 검증으로 재정의): v0.9+에서 오라클 콜백이 제거되어 "콜백 미도착" 모드는 소멸 — `publicDecrypt`는 무권한·반복 호출 가능하고 reveal 제출도 누구나 가능. **남은 리스크는 Zama relayer/KMS 오프라인(순수 가용성, SLA 미문서화)** — 이 경우 `RevealPending`에서 전원 보증금(+#10 (a) 채택 시 발주자 대금)이 잠김
-- 후보: (a) 타임아웃 후 전원 환불·유찰 처리 (`abortReveal`, 누구나 호출 — 이미 revealed면 불가), (b) escape hatch 없이 한계로만 문서화 (구 (b) 재요청은 무의미해져 제외 — 재시도는 이미 자유)
-- 결정 기준: KMS가 살아나면 언제든 reveal 가능하므로 타임아웃을 얼마나 길게 잡을지(예: 마감 후 30일)와, abort 후 뒤늦은 유효 증명이 나타나는 경우의 정합성(abort 시 revealed 플래그 동시 설정으로 차단)

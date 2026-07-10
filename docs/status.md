@@ -38,12 +38,20 @@
 
 - [x] **구 #7 확정 (2026-07-10)**: HCU 대응은 **`MAX_BIDS = 20` 입찰 수 상한**([ADR-011](decisions/011-max-bids-cap.md)) — submitBid에 `TooManyBids` 가드, 테스트(20건 개찰 성공 depth 4,520,032 + 21건째 revert). **chunked finalize는 기각 아닌 보류** — 상한 초과 수요가 실제로 생기면 적용(Phase.Closed·storage tally가 호환 유지). spec §4, architecture §3, data-model, threat-model 반영
 
+- [x] **이행 단계 설계 결정 5건 확정 (2026-07-10)** — 구 #8~#12 전부 해소, open-questions에는 파일럿 후 항목(#1, #3)만 남음:
+  - [ADR-012](decisions/012-performance-bond-rate-conversion.md) 이행보증금 = 낙찰가 × rate(공고 고정) + 입찰보증금 자동 전환
+  - [ADR-013](decisions/013-buyer-escrow-at-notice.md) 발주자 대금은 공고 시 maxBudget 전액 예치(constructor payable), 낙찰 시 차액 환급
+  - [ADR-014](decisions/014-abort-reveal-timeout.md) revealTimeout 후 누구나 abortReveal → 유찰·전원 환불
+  - [ADR-015](decisions/015-inspection-early-forfeit-single-deadline.md) 거부 2표 조기 forfeit + deliveryDeadline 단일 기한 + 표 번복 허용
+  - [ADR-016](decisions/016-key-delivery-offchain.md) AES 키 전달 순수 오프체인 (이행보증금 예치와 동시 이행 관례)
+  - data-model §2·§3 갱신 (constructor payable·performanceBondRate·revealTimeout·inspectionVotes·settle/forfeit/abortReveal 행), spec §4, threat-model 가용성 문구
+
 ## 다음 작업 (순서대로)
-5. 3단계 이행 에스크로 (2-of-3 검수, ADR-005) — **선행: 미결 #8~#11 확정**
+5. 3단계 이행 에스크로 구현 — ADR-012~015 기준: constructor payable 전환, reveal의 발주자 차액 적립, depositPerformanceBond(전환식), submitInspection(번복 허용·2표 규칙), settle/forfeit/abortReveal. **주의: 기존 컨트랙트의 constructor·reveal도 ADR-013 반영 수정 필요**
 6. 클라이언트 유틸: relayer SDK 입찰가 암호화 + inputProof, PDF AES 암호화 → IPFS 업로드
 7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부)
 
 ## 블로커 / 메모
 
-- 없음. 남은 미결은 전부 이행 단계(작업 5) 선행 결정: [open-questions.md](open-questions.md) #8(이행보증금), #9(키 전달 확인), #10(발주자 대금 예치), #11(검수 거부·기한), #12(공개 지연 escape hatch). #8·#10·#12는 상호 연동이므로 묶어서 결정 권장. (#1 기밀 토큰·#3 차순위는 파일럿 후 보류 확정)
+- 없음. 구현 전 필요 결정은 전부 확정됨 — [open-questions.md](open-questions.md)에는 파일럿 후 재검토 항목(#1 기밀 토큰, #3 차순위)만 남음. 작업 5~7은 결정 대기 없이 진행 가능.
 - 명세 갭 점검 (2026-07-09): 미결 #10~12 신설 — 발주자 대금 예치 함수 부재(data-model §3), 검수 명시적 거부 처리, KMS 무응답 escape hatch. 셋 다 이행 단계(작업 4~5) 착수 전 확정 대상.

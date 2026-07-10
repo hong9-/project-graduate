@@ -43,6 +43,10 @@ uint256 public immutable bidDeadline;      // submit: now < deadline / finalize:
 uint256 public immutable deliveryDeadline; // performance window; miss => forfeit + re-tender (ADR-006)
 uint256 public immutable fixedDeposit;     // equal for all bidders (ADR-004); immutable, not constant
 uint64  public immutable floorPrice;       // anti-dumping lower bound; 0 = disabled (ADR-008)
+uint256 public immutable performanceBondRate; // bp (예 1000 = 10%); 이행보증금 = winningPrice × rate (ADR-012)
+uint256 public immutable revealTimeout;    // abortReveal 가능 시점 = bidDeadline + revealTimeout (ADR-014)
+// constructor는 payable — msg.value == maxBudget 전액 예치 (ADR-013)
+// 단위 주의: 가격·예산은 uint64 (euint64 비교 대상) — wei 기준이면 상한 ≈ 18.4 ETH (파일럿 충분; 초과 시 단위 스케일 별도 결정)
 
 // ---- state machine (re-entrancy / replay guard) ----
 uint256 public constant MAX_BIDS = 20;     // HCU depth limit ~22 bids/tx; margin included (ADR-011)
@@ -72,8 +76,9 @@ uint64  public winningPrice;
 
 // ---- refunds & settlement ----
 mapping(address => uint256) public pendingReturns;  // pull pattern only
-uint256 public performanceBond;            // amount rule: open-questions #8
-mapping(address => bool) public inspectionOk;       // buyer / winner / arbiter, 2-of-3
+uint256 public performanceBond;            // = winningPrice × rate; 낙찰자 입찰보증금 전환 포함 (ADR-012)
+enum Vote { None, Approve, Reject }
+mapping(address => Vote) public inspectionVotes;    // buyer/winner/arbiter — 기한 내 번복 허용 (ADR-015)
 ```
 
 유찰 판정: reveal에서 `clearIdx == type(uint32).max` (그리고 `clearPrice == type(uint64).max`) → `Failed`, 전원 환불 적립. 이 경로의 정보 누출은 [threat-model.md](threat-model.md) §1 참조.
@@ -82,14 +87,16 @@ mapping(address => bool) public inspectionOk;       // buyer / winner / arbiter,
 
 | # | 함수 (caller) | phase 게이트 | 페이로드 | 효과 |
 |---|---|---|---|---|
-| 1 | `constructor` (발주자) | — | buyer, arbiter, maxBudget, floorPrice(0=비활성), bidDeadline, deliveryDeadline, fixedDeposit | 공고 고정 (변경 불가, spec §4) |
-| 2 | `submitBid` (입찰자) | Open, `now < bidDeadline`(ADR-009) | `externalEuint64 encPrice, bytes inputProof, bytes32 proposalHash, string proposalCID` + `msg.value == fixedDeposit` | fromExternal → valid 플래그 계산 → ⚠allowThis(price, valid) → bids.push, hasBid 설정 |
+| 1 | `constructor` (발주자, **payable**) | — | arbiter, maxBudget, floorPrice(0=비활성), bidDeadline, deliveryDeadline, fixedDeposit, performanceBondRate, revealTimeout + **`msg.value == maxBudget` 대금 전액 예치(ADR-013)** | 공고 고정 (변경 불가, spec §4) |
+| 2 | `submitBid` (입찰자) | Open, `now < bidDeadline`(ADR-009), `bids.length < MAX_BIDS`(ADR-011) | `externalEuint64 encPrice, bytes inputProof, bytes32 proposalHash, string proposalCID` + `msg.value == fixedDeposit` | fromExternal → valid 플래그 계산 → allowThis(price, valid) → bids.push, hasBid 설정 |
 | 3 | `finalize` (누구나) | Open→Closed→RevealPending, `now >= bidDeadline` | — | O(n) 루프: `better = and(valid, lt(price, best))` → select(best, 64bit)·select(idx, 32bit) → `FHE.makePubliclyDecryptable(bestPrice)`·`(bestIdx)` (비가역 — 이 2개 핸들 외 호출 금지) + `RevealReady(핸들 2개)` 이벤트 발행. HCU 깊이 한도는 MAX_BIDS=20 상한으로 담보([ADR-011](decisions/011-max-bids-cap.md)) |
-| 4 | `reveal` (누구나 — 셀프 릴레잉) | RevealPending→Revealed 또는 Failed | `uint32 clearIdx, uint64 clearPrice, bytes decryptionProof` (오프체인 `publicDecrypt([priceHandle, idxHandle])` 결과) | `require(!revealed)` (재생 방지) → `FHE.checkSignatures([toBytes32(bestPrice), toBytes32(bestIdx)], abi.encode(clearPrice, clearIdx), proof)` — 핸들 순서와 ABI 인코딩 순서가 증명에 바인딩, 정확히 일치 필수 → 유찰 분기 or winner=bids[clearIdx].bidder 확정 → 패자 전원 pendingReturns 적립 (낙찰자 보증금 처리: #8과 연동) |
+| 4 | `reveal` (누구나 — 셀프 릴레잉) | RevealPending→Revealed 또는 Failed | `uint32 clearIdx, uint64 clearPrice, bytes decryptionProof` (오프체인 `publicDecrypt([priceHandle, idxHandle])` 결과) | `require(!revealed)` (재생 방지) → `FHE.checkSignatures([toBytes32(bestPrice), toBytes32(bestIdx)], abi.encode(clearPrice, clearIdx), proof)` — 핸들 순서와 ABI 인코딩 순서가 증명에 바인딩, 정확히 일치 필수 → 유찰 분기(전원 환불 + 발주자 대금 반환) or winner=bids[clearIdx].bidder 확정 → 패자 전원 pendingReturns 적립, **발주자 차액(maxBudget−winningPrice) 적립(ADR-013)**. 낙찰자 입찰보증금은 이행보증금 전환 대기(ADR-012) |
 | 5 | `withdraw` (각자) | any | — | pendingReturns pull 인출 |
-| 6 | `depositPerformanceBond` (낙찰자) | Revealed→Contracted | `msg.value` (액수 규칙 #8) | 이행보증금 예치. 제안서 AES 키 전달은 오프체인(#9: 온체인 ack 여부 미결) |
-| 7 | `submitInspection` (buyer/winner/arbiter) | Contracted→Inspected | `bool approve` | 2-of-3 충족 시 Inspected. `now > deliveryDeadline` && 미충족 → forfeit 경로 |
-| 8 | `settle` / `forfeit` (누구나, 조건 충족 시) | Inspected→Settled / Contracted→Failed | — | 대금+보증금 반환 or 몰수(buyer에 적립). 전부 pendingReturns 경유 |
+| 6 | `depositPerformanceBond` (낙찰자) | Revealed→Contracted | `msg.value == winningPrice×rate − fixedDeposit` (전환분 차감, ADR-012; 음수면 0 납부+초과분 적립) | 이행보증금 확정. 제안서 AES 키 전달은 오프체인 동시 이행 관례(ADR-016) |
+| 7 | `submitInspection` (buyer/winner/arbiter) | Contracted (기한 내 번복 허용) | `bool approve` | 서명자별 최신 표 기록. **승인 2표 → Inspected** (ADR-015) |
+| 8 | `settle` (누구나) | Inspected→Settled | — | 낙찰가+이행보증금 → 낙찰자 적립 |
+| 9 | `forfeit` (누구나) | Contracted→Failed, **거부 2표 or `now > deliveryDeadline`**(ADR-015) | — | 낙찰가+이행보증금 → 발주자 적립 (몰수) |
+| 10 | `abortReveal` (누구나) | RevealPending→Failed, `now >= bidDeadline + revealTimeout`(ADR-014) | — | 유찰 처리: 전원 입찰보증금 + 발주자 대금 적립 |
 
 ## 4. 이벤트 (논문 E2E 로그 재료)
 
@@ -111,16 +118,10 @@ event RefundWithdrawn(address indexed to, uint256 amount);
 |---|---|---|
 | 제안서 원본 | PDF bytes | `proposalHash = keccak256(원본)` — 낙찰 후 바꿔치기 방지 |
 | 제안서 암호문 | AES-256-GCM: `iv(12B) ‖ ciphertext ‖ tag(16B)` | IPFS 업로드 → `proposalCID` |
-| AES 키 | 32B, 낙찰자→발주자 오프체인 전달 | 없음 (ack/커밋 여부는 #9) |
+| AES 키 | 32B, 낙찰자→발주자 오프체인 전달 (이행보증금 예치와 동시 이행 관례) | 없음 — 온체인 확인 장치 없음 확정 (ADR-016) |
 | CRS | relayer `/v1/keyurl`에서 SDK가 자동 다운로드·캐시 (확정) | 없음 |
 | 복호화 결과 | `publicDecrypt` 반환 `{clearValues, abiEncodedClearValues, decryptionProof}` — 누구나 획득·제출 가능 | reveal tx → winner, winningPrice |
 
 ## 6. 미결 사항 연동표
 
-| 미결 | 이 문서에서 잠정 처리 | 확정 시 바뀌는 곳 |
-|---|---|---|
-| [#8 이행보증금 규칙](open-questions.md) (신규) | `performanceBond` 액수 미정 | depositPerformanceBond·콜백의 낙찰자 보증금 처리 |
-| [#9 키 전달 확인](open-questions.md) (신규) | 순수 오프체인 잠정 | Contracted 전이 조건·이벤트 추가 여부 |
-| [#10 발주자 대금 예치](open-questions.md) | **§3에 대금 예치 함수 부재** (settle의 대금 재원 미정) | constructor 또는 신규 함수 + Phase 전이 조건, settle |
-| [#11 검수 거부·기한](open-questions.md) | forfeit 조건이 "기한 초과 && 미충족"만 | submitInspection의 거부 처리, forfeit 조건식 |
-| [#12 KMS escape hatch](open-questions.md) | RevealPending에서 무한 대기 가능 (콜백 미도착 모드는 소멸 — 남은 리스크는 relayer/KMS 가용성) | abortReveal 타임아웃 함수·Phase 전이 추가 여부 |
+이행 단계 미결(구 #8~#12)은 2026-07-10 전부 확정되어 이 문서에 반영 완료 — [ADR-012](decisions/012-performance-bond-rate-conversion.md)~[016](decisions/016-key-delivery-offchain.md). 남은 미결(#1 기밀 토큰, #3 차순위)은 파일럿 후 재검토 항목으로 이 문서의 구조에 영향 없음.
