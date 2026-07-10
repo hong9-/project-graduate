@@ -23,3 +23,9 @@ coverage.json
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+
+# Korean design docs — no value in prettier reflow
+docs/
+README.md
+AGENTS.md
+CLAUDE.md

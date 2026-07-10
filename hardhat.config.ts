@@ -36,6 +36,7 @@ const config: HardhatUserConfig = {
     hardhat: {
       accounts: {
         mnemonic: MNEMONIC,
+        count: 30, // enough bidders to exercise the finalize HCU depth limit (~22 bids/tx)
       },
       chainId: 31337,
     },
