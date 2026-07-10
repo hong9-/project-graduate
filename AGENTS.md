@@ -10,10 +10,12 @@ Zama fhEVM 기반 **봉인입찰 조달 시스템** (졸업프로젝트). 입찰
 |---|---|---|
 | [docs/spec.md](docs/spec.md) | 목표/비목표, 공개·비공개 경계, 확정 프로토콜 규칙, 필수 테스트 케이스 | **확정** |
 | [docs/architecture.md](docs/architecture.md) | 전체 플로우, 컴포넌트, 컨트랙트 구조 | **확정된 골격** |
+| [docs/data-model.md](docs/data-model.md) | ZKP 입력 구조, storage, 트랜잭션 페이로드, 이벤트, 오프체인 포맷 | **구현 기준안** (⚠ 표시 API명은 작업 1 검증 대상) |
 | [docs/threat-model.md](docs/threat-model.md) | 알려진 한계·리스크, 구현 시 체크리스트 | **확정** |
 | [docs/decisions/](docs/decisions/) | ADR — 확정된 설계 결정과 기각 사유 | **확정** |
 | [docs/open-questions.md](docs/open-questions.md) | 미결 사항과 후보안 | **미결** |
 | [docs/status.md](docs/status.md) | 현재 진행 단계, 다음 작업 | 수시 갱신 |
+| [docs/thesis-notes.md](docs/thesis-notes.md) | 논문 대비 자료 수집 — 기여 주장, 기존 사례 비교표, 측정 체크리스트. 구현 중 논문감 데이터가 나오면 여기에 기록 | 수시 갱신 |
 | [docs/research/](docs/research/) | 원본 사고실험·리서치 문서 (아카이브) | 참고용 |
 
 ## 반드시 지킬 규칙
@@ -27,7 +29,21 @@ Zama fhEVM 기반 **봉인입찰 조달 시스템** (졸업프로젝트). 입찰
 
 ## 명령어
 
-아직 코드 스캐폴딩 전. Hardhat + fhEVM 템플릿 구성 후 이 섹션에 build/test/deploy 명령을 기록할 것.
+Hardhat + fhevm-hardhat-template 기반 (2026-07-09 스캐폴딩, @fhevm/solidity ^0.11.1 · @fhevm/hardhat-plugin ^0.4.2).
+
+```bash
+npm run compile          # Solidity 컴파일 + TypeChain 타입 생성
+npm test                 # 로컬 목 테스트 (인메모리 hardhat, 실제 암호화 없음)
+npm run test:sepolia     # Sepolia 실제 FHE 스택 테스트 (MNEMONIC·INFURA_API_KEY hardhat vars 필요)
+npm run lint             # solhint + eslint + prettier 검사
+npm run coverage         # 커버리지
+npm run deploy:sepolia   # Sepolia 배포 (hardhat-deploy)
+npx hardhat node         # 로컬 노드 (목 모드, 상태 유지)
+```
+
+- Sepolia 자격증명은 `npx hardhat vars set MNEMONIC` / `INFURA_API_KEY` (커밋되지 않음)
+- 목 테스트에서 HCU 측정: `hre.fhevm.computeTransactionHCU(txReceipt)`
+- 템플릿 예제(FHECounter.sol 등)는 SealedProcurement 구현 후 제거 예정
 
 ## 컨벤션
 
