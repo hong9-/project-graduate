@@ -52,9 +52,10 @@
   - 기계적 수정: fixedDeposit>0 검증, buyer/arbiter 입찰 차단(표 집계 보호), `_failTender` 중복 제거, forfeit 공통 tail, 경계 규약 strict 통일, data-model 동기화(reveal 파라미터 순서·revealed 플래그 삭제·RevealAborted 이벤트), 테스트 보강(그리핑 회귀·경계 블록·drain-to-zero·settle 이중 호출)
   - 잔여 (수정 안 함): deploy/deploy.ts가 여전히 FHECounter만 배포 — 작업 7(Sepolia)에서 SealedProcurement 배포 스크립트 작성 시 해소 예정
 
+- [x] **작업 6: 클라이언트 유틸 + 라이프사이클 CLI 완료 (2026-07-10)** — `client/`(proposal.ts AES-256-GCM+keccak 커밋·ipfs.ts Pinata 핀닝(JWT 없으면 dev CID)·reveal.ts 셀프 릴레잉 헬퍼) + `tasks/procurement.ts`(notice/bid/finalize/reveal/abort/bond/inspect/settle/forfeit/withdraw/status — 목/Sepolia 공용). 제안서 유닛 테스트 6건 추가(총 35 passing), 기존 테스트의 복호화 헬퍼를 client/reveal로 통합. **localhost 노드에서 전 라이프사이클 CLI 스모크 완주**(공고→입찰 2건→개찰→공개(800 gwei 낙찰)→보증금→검수 2표→정산→인출, 금액 검증 일치). AGENTS.md 명령어 갱신
+
 ## 다음 작업 (순서대로)
-6. 클라이언트 유틸: relayer SDK 입찰가 암호화 + inputProof, PDF AES 암호화 → IPFS 업로드
-7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부)
+7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부) — deploy/deploy.ts를 SealedProcurement용으로 교체(검수 잔여 항목), `hardhat vars` 설정(MNEMONIC·INFURA_API_KEY), PINATA_JWT 준비, 가스·reveal 지연 측정(thesis-notes §6)
 
 ## 블로커 / 메모
 

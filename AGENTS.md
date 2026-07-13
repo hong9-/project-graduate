@@ -41,9 +41,27 @@ npm run deploy:sepolia   # Sepolia 배포 (hardhat-deploy)
 npx hardhat node         # 로컬 노드 (목 모드, 상태 유지)
 ```
 
-- Sepolia 자격증명은 `npx hardhat vars set MNEMONIC` / `INFURA_API_KEY` (커밋되지 않음)
+- Sepolia 자격증명은 `npx hardhat vars set MNEMONIC` / `INFURA_API_KEY` (커밋되지 않음). IPFS 핀닝은 `PINATA_JWT` 환경변수 (없으면 dev 플레이스홀더 CID)
 - 목 테스트에서 HCU 측정: `hre.fhevm.computeTransactionHCU(txReceipt)`
 - 템플릿 예제(FHECounter.sol 등)는 SealedProcurement 구현 후 제거 예정
+
+### 라이프사이클 CLI (tasks/procurement.ts — localhost 목/Sepolia 공용)
+
+```bash
+npx hardhat node   # 별도 터미널 (로컬 목)
+npx hardhat --network localhost procurement:notice --budget 10000        # 공고 (대금 전액 예치)
+npx hardhat --network localhost procurement:bid --contract 0x.. --price 800 --proposal ./p.pdf --signer 2
+npx hardhat --network localhost procurement:finalize --contract 0x..    # 암호문 개찰
+npx hardhat --network localhost procurement:reveal   --contract 0x..    # publicDecrypt + 검증 제출
+npx hardhat --network localhost procurement:bond     --contract 0x.. --signer 2  # 낙찰자 이행보증금
+npx hardhat --network localhost procurement:inspect  --contract 0x.. --approve true --signer 0
+npx hardhat --network localhost procurement:settle   --contract 0x..
+npx hardhat --network localhost procurement:withdraw --contract 0x.. --signer 3
+npx hardhat --network localhost procurement:status   --contract 0x..
+# 실패 경로: procurement:abort(공개 타임아웃) / procurement:forfeit(미이행 몰수)
+```
+
+가격·예산은 **gwei 단위**(ADR-019). 제안서는 AES-256-GCM 암호화 후 IPFS 업로드되고 키는 출력됨(낙찰 시 발주자에게 오프체인 전달, ADR-016). 클라이언트 순수 모듈은 [client/](client/) (proposal.ts / ipfs.ts / reveal.ts).
 
 ## 컨벤션
 

@@ -1,6 +1,8 @@
 import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { expect } from "chai";
 import { ethers, fhevm, network } from "hardhat";
+
+import { fetchDecryptedTally } from "../client/reveal";
 import { SealedProcurement, SealedProcurement__factory } from "../types";
 
 type Signers = {
@@ -79,13 +81,7 @@ describe("SealedProcurement", function () {
   }
 
   async function decryptResult() {
-    const [priceHandle, idxHandle] = await contract.revealHandles();
-    const res = await fhevm.publicDecrypt([priceHandle, idxHandle]);
-    const byHandle = (h: string) => {
-      const key = Object.keys(res.clearValues).find((k) => k.toLowerCase() === h.toLowerCase());
-      return res.clearValues[key!] as bigint;
-    };
-    return { clearPrice: byHandle(priceHandle), clearIdx: byHandle(idxHandle), proof: res.decryptionProof };
+    return fetchDecryptedTally(fhevm, contract);
   }
 
   async function finalizeAndReveal() {
