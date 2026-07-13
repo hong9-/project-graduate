@@ -61,8 +61,17 @@
   - **무작위 불변식**: 고정 시드 PRNG로 8라운드 × (입찰 0~5건·예산 초과 혼합·종결 경로 5종 무작위) — 모든 조합에서 escrow drain-to-zero + 종결 phase 보장
 - [x] **테스트 강화 (2026-07-13, 커버리지 기반)** — SealedProcurement **구문 100% (82/82), 브랜치 95/96**. 추가: constructor 검증 매트릭스 8종, phase 가드 매트릭스(NotOpen·WrongPhase 4종), FHE 포함 경계(가격==maxBudget·==floorPrice 유효), winner+arbiter 2표 조합(발주자 거부권 없음 입증), **pull 패턴 DoS 격리 실증**(ETH 수신 거부 계약 `contracts/test/RejectingBuyer.sol` — EthTransferFailed 후에도 청구권 보존·타인 무영향), 기한 forfeit 경로 drain 검사. 총 40 passing. 유일한 미커버 브랜치는 reveal의 `BadWinnerIndex`(정직한 KMS 증명으로는 도달 불가한 심층 방어 — 의도된 미커버)
 
+- [x] **코드리뷰(max) 후속 수정 (2026-07-13, /code-review max — 파인더 10각도 → 확정 13건 반영, 총 45 passing 유지)**:
+  - **공격 실증 강화**: 두 도용 테스트의 bare `.to.be.reverted`를 InputVerifier의 `InvalidSigner` 커스텀 에러 단언으로 고정(WrongDeposit 등 무관한 revert로 통과하는 vacuous-pass 차단), 타 컨트랙트 바인딩 테스트에 positive control(동일 암호문을 바인딩된 컨트랙트에 제출 → 성공) 추가, `bidWithEncrypted`가 `fixedDeposit()`을 체인에서 읽도록 수정
+  - **무작위 불변식 수정 (2차 항목 정정)**: 시드 0xc0ffee가 expireForfeit 경로를 한 번도 안 뽑는 문제(“5종 무작위” 주장은 실제 4종이었음) → 경로를 라운드로빈 큐에서 실행된 라운드만 소비하는 방식으로 교체 + **5종 전부 실행 단언** + 라운드별 정확한 종결 phase 단언(범위 [6,7] 폐기)
+  - **pull 패턴 격리 실증 정정**: 기존 테스트는 청구인이 1명이라 '타인 무영향'이 미검증이었음 → 예산 초과 입찰자(제2 청구인)를 추가해 EthTransferFailed 후 타인 인출 성공 + 잔액 일치를 실제 단언
+  - **경합 테스트 강화**: hardhat FIFO로 결과가 결정적임을 실측 확인(reveal 승리·abort revert·phase==3 정확 단언, 기존 status-sum 헤지 폐기), 제목이 약속하던 자금 검증 추가(정산까지 완주 후 drain-to-zero), finally에서 evm_mine으로 고정 타임스탬프/pending tx 누수 차단
+  - **타입/도구**: 커밋에 포함됐던 tsc 에러 2건(TS2322/TS2554) + 기존 1건을 `CtorArgs` 튜플 타입으로 해소(`npx tsc --noEmit` 클린), tsconfig include에 `scripts/**/*` 추가(`npm run lint`가 measure-gas.ts 존재 시 실패하던 문제 해소)
+  - **scripts/measure-gas.ts (신규 기록)**: 로컬 목 가스 실측 스크립트 — **localhost 전용 가드**(기본 네트워크는 initializeCLIApi에서, Sepolia는 evm_setNextBlockTimestamp에서 죽는 문제를 명확한 에러로 차단), 단일 샘플 외삽 폐기(14개 tx 전부 실측 합산: 첫 입찰 341,574 vs 이후 324,462·결정 검수표 60,014 vs 첫 표 56,765), 유찰 sentinel 가드, 낙찰자 하드코딩 제거(clearIdx로 유도), 입찰금 `fixedDeposit()` 체인 읽기, typed factory. **실측: happy path 합계 4,507,320 gas (mock, n=3)** — FHE tx는 mock 수치이므로 Sepolia 수치는 작업 7에서
+  - 반영 안 한 경미 항목(리뷰 기록): bidWithEncrypted↔bid 헬퍼 통합, hardhat-gas-reporter 중복, status.md 중복 카운트 등
+
 ## 다음 작업 (순서대로)
-7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부) — deploy/deploy.ts를 SealedProcurement용으로 교체(검수 잔여 항목), `hardhat vars` 설정(MNEMONIC·INFURA_API_KEY), PINATA_JWT 준비, 가스·reveal 지연 측정(thesis-notes §6)
+7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부) — deploy/deploy.ts를 SealedProcurement용으로 교체(검수 잔여 항목), `hardhat vars` 설정(MNEMONIC·INFURA_API_KEY), PINATA_JWT 준비, 가스·reveal 지연 측정(thesis-notes §6 — 로컬 목 가스는 scripts/measure-gas.ts로 측정 완료, Sepolia 실측 가스·reveal 지연이 본 작업 대상)
 
 ## 블로커 / 메모
 
