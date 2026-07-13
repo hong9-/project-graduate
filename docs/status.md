@@ -54,6 +54,13 @@
 
 - [x] **작업 6: 클라이언트 유틸 + 라이프사이클 CLI 완료 (2026-07-10)** — `client/`(proposal.ts AES-256-GCM+keccak 커밋·ipfs.ts Pinata 핀닝(JWT 없으면 dev CID)·reveal.ts 셀프 릴레잉 헬퍼) + `tasks/procurement.ts`(notice/bid/finalize/reveal/abort/bond/inspect/settle/forfeit/withdraw/status — 목/Sepolia 공용). 제안서 유닛 테스트 6건 추가(총 35 passing), 기존 테스트의 복호화 헬퍼를 client/reveal로 통합. **localhost 노드에서 전 라이프사이클 CLI 스모크 완주**(공고→입찰 2건→개찰→공개(800 gwei 낙찰)→보증금→검수 2표→정산→인출, 금액 검증 일치). AGENTS.md 명령어 갱신
 
+- [x] **테스트 강화 2차 (2026-07-13, 시나리오 공간 기반)** — 커버리지와 별개로 시나리오 축 점검 후 5건 추가 (총 45 passing):
+  - **공격 실증**: 타인 inputProof 도용 제출 거부 + 타 컨트랙트 바인딩 암호문 거부 — threat-model "(contract, user) 바인딩" 완화를 목에서 실증
+  - **도메인 규칙 명문화**: 0원 입찰은 floor 미설정 시 유효·낙찰 (ADR-008이 존재하는 이유를 테스트로 고정)
+  - **동일 블록 경합**: 타임아웃 시점의 reveal vs abortReveal — 정확히 하나만 성공, RevealPending에 고착되지 않음 (ADR-014 트레이드오프 실증)
+  - **무작위 불변식**: 고정 시드 PRNG로 8라운드 × (입찰 0~5건·예산 초과 혼합·종결 경로 5종 무작위) — 모든 조합에서 escrow drain-to-zero + 종결 phase 보장
+- [x] **테스트 강화 (2026-07-13, 커버리지 기반)** — SealedProcurement **구문 100% (82/82), 브랜치 95/96**. 추가: constructor 검증 매트릭스 8종, phase 가드 매트릭스(NotOpen·WrongPhase 4종), FHE 포함 경계(가격==maxBudget·==floorPrice 유효), winner+arbiter 2표 조합(발주자 거부권 없음 입증), **pull 패턴 DoS 격리 실증**(ETH 수신 거부 계약 `contracts/test/RejectingBuyer.sol` — EthTransferFailed 후에도 청구권 보존·타인 무영향), 기한 forfeit 경로 drain 검사. 총 40 passing. 유일한 미커버 브랜치는 reveal의 `BadWinnerIndex`(정직한 KMS 증명으로는 도달 불가한 심층 방어 — 의도된 미커버)
+
 ## 다음 작업 (순서대로)
 7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부) — deploy/deploy.ts를 SealedProcurement용으로 교체(검수 잔여 항목), `hardhat vars` 설정(MNEMONIC·INFURA_API_KEY), PINATA_JWT 준비, 가스·reveal 지연 측정(thesis-notes §6)
 

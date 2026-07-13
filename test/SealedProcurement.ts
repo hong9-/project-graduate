@@ -72,6 +72,13 @@ describe("SealedProcurement", function () {
     });
   }
 
+  async function bidWithEncrypted(bidder: HardhatEthersSigner, enc: { handles: Uint8Array[]; inputProof: Uint8Array }) {
+    const hash = ethers.keccak256(ethers.toUtf8Bytes("reused"));
+    return contract
+      .connect(bidder)
+      .submitBid(enc.handles[0], enc.inputProof, hash, "ipfs://reused", { value: DEPOSIT });
+  }
+
   async function closeBidding() {
     await network.provider.send("evm_setNextBlockTimestamp", [bidDeadline]);
   }
@@ -428,6 +435,7 @@ describe("SealedProcurement", function () {
       "InspectionClosed",
     );
     await expect(contract.forfeit()).to.emit(contract, "Forfeited");
+    await expectEscrowDrained([a, signers.buyer]);
   });
 
   it("winner never contracts -> deposit forfeited after the contracting window; escrow drains", async function () {
@@ -447,6 +455,237 @@ describe("SealedProcurement", function () {
     await bid(a, 800n);
     await finalizeAndReveal();
     await expect(contract.settle()).to.be.revertedWithCustomError(contract, "WrongPhase");
+  });
+
+  // ── coverage hardening: constructor matrix, phase guards, FHE boundaries ──
+
+  it("constructor rejects every invalid notice parameter (BadParams matrix)", async function () {
+    const now = (await ethers.provider.getBlock("latest"))!.timestamp;
+    const factory = (await ethers.getContractFactory("SealedProcurement")) as SealedProcurement__factory;
+    const good = [
+      signers.arbiter.address,
+      MAX_BUDGET,
+      0n,
+      now + BID_WINDOW,
+      DEPOSIT,
+      BOND_RATE,
+      REVEAL_TIMEOUT,
+      CONTRACTING_WINDOW,
+      DELIVERY_WINDOW,
+    ];
+    const bad: [number, unknown, string][] = [
+      [0, ethers.ZeroAddress, "zero arbiter"],
+      [3, now, "bid deadline in the past"],
+      [1, 0n, "zero budget"],
+      [2, MAX_BUDGET + 1n, "floor above budget"],
+      [5, 10_001n, "rate above 100%"],
+      [6, 0, "zero reveal timeout"],
+      [7, 0, "zero contracting window"],
+      [8, 0, "zero delivery window"],
+    ];
+    for (const [idx, value, label] of bad) {
+      const args = [...good];
+      args[idx] = value;
+      await expect(
+        factory.connect(signers.buyer).deploy(...(args as Parameters<typeof factory.deploy>), { value: ESCROW }),
+        label,
+      ).to.be.revertedWithCustomError(factory, "BadParams");
+    }
+  });
+
+  it("phase guards: bid after finalize, premature abort, double bond, early inspection", async function () {
+    const [a, b] = signers.bidders;
+    await bid(a, 800n);
+    await expect(contract.abortReveal()).to.be.revertedWithCustomError(contract, "WrongPhase"); // still Open
+    await expect(contract.connect(a).submitInspection(true)).to.be.revertedWithCustomError(contract, "WrongPhase");
+    expect(await contract.bidCount()).to.eq(1n);
+
+    await finalizeAndReveal();
+    await expect(bid(b, 900n)).to.be.revertedWithCustomError(contract, "NotOpen"); // Revealed
+    await expect(contract.abortReveal()).to.be.revertedWithCustomError(contract, "WrongPhase"); // past RevealPending
+
+    await contractAsWinner(a);
+    await expect(contract.connect(a).depositPerformanceBond({ value: 0 })).to.be.revertedWithCustomError(
+      contract,
+      "WrongPhase", // double bond
+    );
+  });
+
+  it("FHE validity boundaries are inclusive: price == maxBudget and price == floorPrice are valid", async function () {
+    const [a] = signers.bidders;
+    await bid(a, MAX_BUDGET); // exactly at the budget ceiling (le)
+    let res = await finalizeAndReveal();
+    expect(res.clearIdx).to.eq(0n);
+    expect(res.clearPrice).to.eq(MAX_BUDGET);
+
+    await deploy({ floorPrice: 100n });
+    await bid(a, 100n); // exactly at the dumping floor (ge)
+    res = await finalizeAndReveal();
+    expect(res.clearIdx).to.eq(0n);
+    expect(res.clearPrice).to.eq(100n);
+  });
+
+  it("winner + arbiter approvals pass inspection without the buyer (2-of-3, no buyer veto)", async function () {
+    const [a] = signers.bidders;
+    await bid(a, 800n);
+    await finalizeAndReveal();
+    await contractAsWinner(a);
+
+    await contract.connect(signers.buyer).submitInspection(false); // buyer objects
+    await contract.connect(a).submitInspection(true);
+    await contract.connect(signers.arbiter).submitInspection(true);
+    expect(await contract.phase()).to.eq(5n); // Inspected — arbiter broke the tie
+    await contract.settle();
+    await expectEscrowDrained([a, signers.buyer]);
+  });
+
+  it("pull pattern isolates a refund recipient that rejects ETH (EthTransferFailed)", async function () {
+    const now = (await ethers.provider.getBlock("latest"))!.timestamp;
+    const helperFactory = await ethers.getContractFactory("RejectingBuyer");
+    const helper = await helperFactory.deploy(signers.arbiter.address, MAX_BUDGET, now + BID_WINDOW, DEPOSIT, {
+      value: ESCROW,
+    });
+    await helper.waitForDeployment();
+    const notice = await ethers.getContractAt("SealedProcurement", await helper.notice());
+
+    await network.provider.send("evm_setNextBlockTimestamp", [now + BID_WINDOW]);
+    await (await notice.finalize()).wait(); // no bids -> failed tender, buyer (helper) credited
+
+    expect(await notice.pendingReturns(await helper.getAddress())).to.eq(ESCROW);
+    await expect(helper.doWithdraw()).to.be.revertedWithCustomError(notice, "EthTransferFailed");
+    // the failed transfer touched nothing: the claim is still there, nobody else is blocked
+    expect(await notice.pendingReturns(await helper.getAddress())).to.eq(ESCROW);
+  });
+
+  // ── scenario hardening: attacks, domain rules, invariants, races ──
+
+  it("a stolen inputProof cannot be submitted by another bidder ((contract, user) binding)", async function () {
+    const [a, b] = signers.bidders;
+    // 'a' encrypts a bid bound to (contract, a) — 'b' tries to submit it as their own
+    const enc = await fhevm.createEncryptedInput(contractAddress, a.address).add64(777n).encrypt();
+    const hash = ethers.keccak256(ethers.toUtf8Bytes("stolen"));
+    await expect(
+      contract.connect(b).submitBid(enc.handles[0], enc.inputProof, hash, "ipfs://stolen", { value: DEPOSIT }),
+    ).to.be.reverted; // InputVerifier rejects the (contract, user) mismatch
+    // the legitimate owner can still use it
+    await expect(contract.connect(a).submitBid(enc.handles[0], enc.inputProof, hash, "ipfs://own", { value: DEPOSIT }))
+      .to.emit(contract, "BidSubmitted")
+      .withArgs(a.address, hash, "ipfs://own");
+  });
+
+  it("an inputProof bound to another contract is rejected", async function () {
+    const [a] = signers.bidders;
+    const other = contractAddress; // current notice
+    await deploy(); // fresh notice at a new address
+    const enc = await fhevm.createEncryptedInput(other, a.address).add64(777n).encrypt();
+    await expect(bidWithEncrypted(a, enc)).to.be.reverted; // bound to the old contract
+  });
+
+  it("domain rule: a zero-price bid is valid without a floor and wins (floorPrice guards dumping)", async function () {
+    const [a, b] = signers.bidders;
+    await bid(a, 0n);
+    await bid(b, 500n);
+    const res = await finalizeAndReveal();
+    expect(res.clearIdx).to.eq(0n); // zero bid wins — this is why ADR-008 exists
+    expect(res.clearPrice).to.eq(0n);
+  });
+
+  it("same-block race: reveal and abortReveal at the timeout — first mined wins, funds stay consistent", async function () {
+    const [a, b] = signers.bidders;
+    await bid(a, 1000n);
+    await bid(b, 900n);
+    await closeBidding();
+    await (await contract.finalize()).wait();
+    const { clearPrice, clearIdx, proof } = await decryptResult();
+
+    const finalizedAt = await contract.finalizedAt();
+    await network.provider.send("evm_setAutomine", [false]);
+    try {
+      await network.provider.send("evm_setNextBlockTimestamp", [Number(finalizedAt) + REVEAL_TIMEOUT]);
+      const revealTx = await contract.reveal(clearPrice, clearIdx, proof, { gasLimit: 1_000_000 });
+      const abortTx = await contract.connect(signers.bidders[3]).abortReveal({ gasLimit: 1_000_000 });
+      await network.provider.send("evm_mine", []);
+      const [revealRcpt, abortRcpt] = [
+        await ethers.provider.getTransactionReceipt(revealTx.hash),
+        await ethers.provider.getTransactionReceipt(abortTx.hash),
+      ];
+      // exactly one of the two competing terminal transitions succeeds (ADR-014 trade-off)
+      expect((revealRcpt!.status ?? 0) + (abortRcpt!.status ?? 0)).to.eq(1);
+    } finally {
+      await network.provider.send("evm_setAutomine", [true]);
+    }
+    const phase = await contract.phase();
+    expect([3n, 7n]).to.include(phase); // Revealed or Failed — never stuck in RevealPending
+    if (phase === 3n) {
+      await contractAsWinner(b);
+    }
+  });
+
+  it("invariant: escrow drains to zero across randomized bid sets and terminal paths", async function () {
+    this.timeout(240_000);
+    // deterministic PRNG (mulberry32) — reproducible, no Date.now
+    let seed = 0xc0ffee;
+    const rand = () => {
+      seed |= 0;
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const PATHS = ["settle", "rejectForfeit", "neverContract", "abort", "expireForfeit"] as const;
+
+    for (let round = 0; round < 8; round++) {
+      await deploy();
+      const n = Math.floor(rand() * 6); // 0..5 bids
+      const bidders = signers.bidders.slice(0, Math.max(n, 1));
+      const prices: bigint[] = [];
+      for (let i = 0; i < n; i++) {
+        // some prices intentionally exceed the budget (invalid bids)
+        const price = BigInt(Math.floor(rand() * Number(MAX_BUDGET) * 1.4) + 1);
+        prices.push(price);
+        await bid(bidders[i], price);
+      }
+      const path = PATHS[Math.floor(rand() * PATHS.length)];
+      await closeBidding();
+      await (await contract.finalize()).wait();
+
+      if ((await contract.phase()) !== 7n) {
+        if (path === "abort") {
+          await warpTo((await contract.finalizedAt()) + BigInt(REVEAL_TIMEOUT));
+          await (await contract.abortReveal()).wait();
+        } else {
+          const { clearPrice, clearIdx, proof } = await decryptResult();
+          await (await contract.reveal(clearPrice, clearIdx, proof)).wait();
+          if ((await contract.phase()) === 3n) {
+            // a real winner exists
+            const winnerAddr = await contract.winner();
+            const w = bidders.find((s) => s.address === winnerAddr)!;
+            if (path === "neverContract") {
+              await warpTo((await contract.revealedAt()) + BigInt(CONTRACTING_WINDOW));
+              await (await contract.forfeit()).wait();
+            } else {
+              await contractAsWinner(w);
+              if (path === "rejectForfeit") {
+                await contract.connect(signers.buyer).submitInspection(false);
+                await contract.connect(signers.arbiter).submitInspection(false);
+                await (await contract.forfeit()).wait();
+              } else if (path === "expireForfeit") {
+                await warpTo((await contract.contractedAt()) + BigInt(DELIVERY_WINDOW));
+                await (await contract.forfeit()).wait();
+              } else {
+                await contract.connect(signers.buyer).submitInspection(true);
+                await contract.connect(signers.arbiter).submitInspection(true);
+                await (await contract.settle()).wait();
+              }
+            }
+          }
+        }
+      }
+      // invariant: whatever happened, every wei is claimable and the escrow empties
+      await expectEscrowDrained([...bidders, signers.buyer]);
+      const finalPhase = await contract.phase();
+      expect([6n, 7n]).to.include(finalPhase); // every round ends terminal: Settled or Failed
+    }
   });
 
   // ── HCU (ADR-011) ──
