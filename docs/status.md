@@ -1,6 +1,6 @@
 # 진행 상황
 
-최종 갱신: 2026-07-09
+최종 갱신: 2026-07-16
 
 ## 현재 단계
 
@@ -70,10 +70,25 @@
   - **scripts/measure-gas.ts (신규 기록)**: 로컬 목 가스 실측 스크립트 — **localhost 전용 가드**(기본 네트워크는 initializeCLIApi에서, Sepolia는 evm_setNextBlockTimestamp에서 죽는 문제를 명확한 에러로 차단), 단일 샘플 외삽 폐기(14개 tx 전부 실측 합산: 첫 입찰 341,574 vs 이후 324,462·결정 검수표 60,014 vs 첫 표 56,765), 유찰 sentinel 가드, 낙찰자 하드코딩 제거(clearIdx로 유도), 입찰금 `fixedDeposit()` 체인 읽기, typed factory. **실측: happy path 합계 4,507,320 gas (mock, n=3)** — FHE tx는 mock 수치이므로 Sepolia 수치는 작업 7에서
   - 반영 안 한 경미 항목(리뷰 기록): bidWithEncrypted↔bid 헬퍼 통합, hardhat-gas-reporter 중복, status.md 중복 카운트 등
 
+- [x] **작업 7: Sepolia 배포 + E2E 완료 (2026-07-14)** — 실제 FHE 스택(코프로세서·relayer·KMS)에서 전 라이프사이클 2개 시나리오 완주. 실행 스크립트 `scripts/e2e-sepolia.ts`(SCENARIO=happy/failed, 전 tx 가스·수수료·지연 JSON 기록 → `scripts/e2e-sepolia-result-*.json`)
+  - **happy path** (컨트랙트 `0x6f22FABA32d5C0Fb21bE0B06a5611A2Ea0Bb0d70`): 입찰 3건(800·950 낙찰 + 12,000 gwei 예산 초과 무효) → 개찰 → reveal(800 gwei, idx 0) → 보증금 → 검수 2표 → 정산 → 인출 4건 → 에스크로 0. **14 tx, 5,080,644 gas ≈ 0.0057 ETH**
+  - **유찰 경로** (컨트랙트 `0x986de618eCe1796870175cC0265241bAf6433E9F`): 전원 예산 초과 → sentinel 공개 → 전원 환불·에스크로 0. 무효 입찰가는 어디에도 공개 안 됨 (8 tx, 4,293,921 gas)
+  - **핵심 실측 (thesis-notes §6 기록)**: KMS publicDecrypt 지연 **5.6초/3.6초**(개찰→공개 총 ~12초), 클라이언트 ZKPoK 암호화 입력당 **9.2~9.6초**, submitBid 목 대비 **+22~23%**(417,249/400,165), **무효 입찰 가스가 유효와 동일**(조용한 배제의 사이드채널 부재 실증)
+  - 부수 작업: FHECounter 템플릿 완전 제거(컨트랙트·테스트·태스크·config), deploy/deploy.ts를 SealedProcurement 데모 공고용으로 교체(env 파라미터), hardhat.config에 `SEPOLIA_RPC_URL` 오버라이드 추가(저장된 INFURA_API_KEY가 무효라 publicnode 공개 RPC 사용), 테스트 42 passing 유지
+  - 자금: pk910 PoW faucet으로 2.5 ETH 채굴(signer0), signer1~4에 0.1~0.15씩 분배. 잔여 ~2.3 ETH — 추가 측정에 충분
+
+- [x] **웹 대시보드 추가 (2026-07-14, 사용자 요청)** — `tasks/dashboard.ts`(hardhat task + JSON API, 127.0.0.1 전용) + `web/dashboard.html`(단일 파일, 다크/라이트). 버튼으로 전 라이프사이클 실행, 단계 스테퍼·참여자 잔액/미인출·tx 가스 로그·KMS 복호화 지연 타일 표시. 목 모드에서는 마감/타임아웃 시간 이동 버튼 지원. 로컬 목에서 happy path(14 tx, 에스크로 0)와 유찰 분기 모두 API로 검증 완료. 용도: 작업 7 수동 재연, 논문 시연·스크린샷(thesis-notes §6 "E2E 로그·스크린샷" 재료)
+
+- [x] **논문 초안 v0.1 작성 (2026-07-15, 사용자 요청)** — [thesis-draft.md](thesis-draft.md): 학부 졸업논문 형식(국문 + 영문 초록), 서론~결론 9개 장 + 참고문헌 + 재현 부록. thesis-notes의 기여 주장(C1~C5)·비교표·측정치, spec/threat-model/ADR 19건, Sepolia 실측 전부 반영. **미해결**: 저자·소속 플레이스홀더, ⚠ 문헌 7건 원문 검증 전(인용 확정 금지), 국내 선행(RISS/KCI) 미조사 — thesis-notes §7 체크리스트와 연동
+
+- [x] **아키텍처 다이어그램 v2 + 미결 #4 등재 (2026-07-15~16)** — archify로 [diagrams/sealed-procurement-v2.html](diagrams/sealed-procurement-v2.html) 신규 작성(코드베이스 기준 재구성, 수정용 JSON 소스 동봉; v1도 보존). 설계 논의로 [open-questions.md](open-questions.md) **#4**(사전 적격심사/2단계 입찰 — 부실 제안서 저가 낙찰 경로와 방어 3겹 정리) + **#4-a**(심사↔입찰 비연결화 5안 비교표 — 블라인드 서명·Semaphore ZK 집합 소속·신원 봉인 역전 등; MAX_BIDS=20 전제에서 ③ Semaphore식이 유력, 최소 승인 인원 규칙 필요) 등재
+
 ## 다음 작업 (순서대로)
-7. Sepolia 배포 + E2E 시나리오 (입찰 3~5건, 무효 입찰 포함, spec.md §5 엣지 케이스 전부) — deploy/deploy.ts를 SealedProcurement용으로 교체(검수 잔여 항목), `hardhat vars` 설정(MNEMONIC·INFURA_API_KEY), PINATA_JWT 준비, 가스·reveal 지연 측정(thesis-notes §6 — 로컬 목 가스는 scripts/measure-gas.ts로 측정 완료, Sepolia 실측 가스·reveal 지연이 본 작업 대상)
+
+8. **측정 마무리 (선택, 논문 평가 절 보강)** — finalize 가스 스케일 곡선(n=1,5,10,20 Sepolia 실측: 회당 공고 배포+n건 입찰 필요), inputProof 크기 기록, 평문 commit-reveal 베이스라인 대비 submitBid 오버헤드 %, eaddress vs euint32 벤치(ADR-007 정당화)
+9. **논문 집필 준비** — thesis-notes §7 미결 해소(Cipherbid 원문, ⚠ 학술 사례 검증, RISS/KCI 국내 조사, SoK eprint 정독) 후 §4 구성안대로 초안 착수
 
 ## 블로커 / 메모
 
-- 없음. 구현 전 필요 결정은 전부 확정됨 — [open-questions.md](open-questions.md)에는 파일럿 후 재검토 항목(#1 기밀 토큰, #3 차순위)만 남음. 작업 5~7은 결정 대기 없이 진행 가능.
-- 명세 갭 점검 (2026-07-09): 미결 #10~12 신설 — 발주자 대금 예치 함수 부재(data-model §3), 검수 명시적 거부 처리, KMS 무응답 escape hatch. 셋 다 이행 단계(작업 4~5) 착수 전 확정 대상.
+- 블로커 없음. [open-questions.md](open-questions.md)에는 파일럿 후 재검토 항목(#1 기밀 토큰, #3 차순위)과 v2/논문 향후 과제 항목(#4 사전 적격심사·#4-a 비연결화)만 남음.
+- Sepolia 실행 시 `SEPOLIA_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com` 필요 (hardhat vars의 INFURA_API_KEY가 무효 — 유효 키 재발급 시 생략 가능). PINATA_JWT 미설정이라 IPFS는 dev CID (실핀닝 원하면 설정)

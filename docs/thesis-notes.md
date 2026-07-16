@@ -62,14 +62,18 @@
 
 - [x] **HCU 이론치 (2026-07-09, 공식 비용표 기반 — C3 재료)**: 개찰 루프 1회 = 글로벌 281k HCU(lt 146k + and 25k + select64 55k + select32 55k), 순차 깊이 +226k/건. 한도 글로벌 20M·깊이 5M/tx → **깊이 한도가 지배, tx당 22건 상한** (글로벌로는 71건 — 병렬성 대비 순차 체인이 3.2배 먼저 소진). 입력 검증은 HCU 0. 출처: docs.zama.org HCU 페이지 + HCULimit.sol 상수 대조
 - [x] **HCU 목 실측 (2026-07-10, `computeTransactionHCU` — C3/C5 재료)**: finalize n=5 → global 1,405,224·depth 1,130,032 (이론 1,405,000/1,130,000 + trivialEncrypt 오차 ≤224 — 사실상 정확 일치). **경계 실측: n=22 성공(depth 4,972,032 ≤ 5M), n=23 revert(HCUTransactionDepthLimitExceeded)** — "순차 깊이가 지배, tx당 22건" 명제가 실행 환경에서 그대로 재현됨. 테스트: test/SealedProcurement.ts
-- [ ] submitBid 가스 (평문 대비 오버헤드 %)
-- [ ] finalize **가스** 스케일 곡선 (n = 1, 3, 5, 10, 20) — HCU는 실측 완료, 가스는 Sepolia에서
+- [x] **Sepolia 실측 — happy path 전 라이프사이클 (2026-07-14, `scripts/e2e-sepolia.ts`, 컨트랙트 [`0x6f22FABA32d5C0Fb21bE0B06a5611A2Ea0Bb0d70`](https://sepolia.etherscan.io/address/0x6f22FABA32d5C0Fb21bE0B06a5611A2Ea0Bb0d70), 원본 tx 해시·수수료는 `scripts/e2e-sepolia-result-happy.json`)**: 입찰 3건(800·950 + 예산초과 12,000 gwei 무효 1건), 총 **5,080,644 gas / 0.00566 ETH (14 tx, ~1.1 gwei 시세)**
+  - deploy(notice) 2,559,626 · submitBid 첫 417,249/이후 400,165 · finalize(n=3) 476,924 · reveal 481,181 · bond 55,096 · 검수표 56,765/60,014(결정) · settle 53,455 · withdraw 30,001×4
+  - **무효 입찰도 정확히 동일 가스(400,165)로 수리됨** — 유효/무효가 가스 사이드채널로도 구분 불가(조용한 배제의 실측 근거, 보안 분석 절 재료)
+  - 목 대비: submitBid **+22~23%** (목 341,574/324,462 → Sepolia 417,249/400,165 — 실제 InputVerifier attestation 검증 비용). 평문 단계(bond·검수·settle·withdraw)는 목과 사실상 동일 — FHE 구간만 차이. 항목별 전체 대조는 `scripts/measure-gas.ts`(목) vs `e2e-sepolia-result-happy.json`
+- [ ] submitBid 가스 평문 대비 오버헤드 % — Sepolia 실측치(417k/400k)는 확보, 평문 봉인입찰(commit-reveal) 베이스라인 측정만 남음
+- [ ] finalize **가스** 스케일 곡선 (n = 1, 3, 5, 10, 20) — n=3 Sepolia 실측 476,924, 나머지 스케일 포인트 미측정
 - [ ] eaddress vs euint32 인덱스 추적 HCU·가스 비교 벤치 — **구현은 euint32 인덱스로 확정([ADR-007](decisions/007-winner-index-euint32.md), 2026-07-09)**, 벤치는 별도 스크립트로 측정해 평가 절(C5)과 설계 선택 정당화에 사용
-- [ ] 공개(reveal) 지연: makePubliclyDecryptable tx → publicDecrypt 응답 → reveal tx 확정까지 (구 "콜백 지연" 항목 — 셀프 릴레잉으로 측정 구간 재정의)
-- [ ] 클라이언트: 암호화+ZKPoK 생성 시간, inputProof 크기
-- [ ] E2E 시나리오 로그·스크린샷 (입찰 3~5건, 무효 입찰 포함 — [spec.md](spec.md) §5 엣지 케이스 7종 결과표)
-- [ ] 유찰 경로 실측 (전원 무효 → 환불)
-- [ ] 배포 주소·트랜잭션 해시 (재현성 절)
+- [x] **공개(reveal) 지연 실측 (2026-07-14, Sepolia)**: finalize tx 확정 → KMS publicDecrypt 증명 수신 **5.6초(5,581ms, 첫 폴링에 성공)** → reveal tx 확정까지 추가 6.7초 — **개찰 확정→낙찰 공개 총 ~12초**. threat-model의 가용성 리스크(KMS 무응답) 대비 상시 운영 상태에서는 사실상 즉답
+- [x] **클라이언트 암호화+ZKPoK 생성 시간 (2026-07-14, Sepolia relayer)**: 입력당 **9.2~9.6초** (3건: 9,190/9,412/9,615ms). inputProof 크기는 미기록(후속 실행 시 수집)
+- [ ] E2E 시나리오 로그·스크린샷 — happy path(무효 입찰 혼합) 완료, 나머지 §5 엣지 케이스 결과표는 목 테스트 45건으로 갈음할지 결정 필요
+- [x] **유찰 경로 실측 (2026-07-14, Sepolia SCENARIO=failed, 컨트랙트 [`0x986de618eCe1796870175cC0265241bAf6433E9F`](https://sepolia.etherscan.io/address/0x986de618eCe1796870175cC0265241bAf6433E9F))**: 입찰 2건 전원 예산 초과 → KMS가 sentinel(가격 uint64.max·인덱스 uint32.max)만 복호화 → reveal 433,814 gas로 유찰 처리 → 전원 환불·에스크로 0 (총 8 tx, 4,293,921 gas). **무효 입찰가(12,000·15,000)는 어디에도 공개되지 않음** — "전원 무효 유찰 시 유찰 사실 1비트만 누출"(threat-model §1)의 실측 실증. KMS 지연 3.6초
+- [x] 배포 주소·트랜잭션 해시 (재현성 절) — `scripts/e2e-sepolia-result-*.json` (컨트랙트 주소·전체 tx 해시·가스·수수료·소요 시간)
 
 ## 7. 미결·검증 대기 (논문 전 반드시 해소)
 

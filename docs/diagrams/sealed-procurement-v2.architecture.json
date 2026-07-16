@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SealedProcurement on Zama fhEVM",
+    "subtitle": "봉인입찰 조달 시스템 — 입찰가는 FHE 암호문으로 봉인, 낙찰자·낙찰가만 KMS 임계값 복호화로 공개 (2026-07)",
+    "output": "sealed-procurement-v2.html"
+  },
+  "components": [
+    {
+      "id": "clientmods",
+      "type": "backend",
+      "label": "client/ modules",
+      "sublabel": "proposal · ipfs · reveal",
+      "pos": [
+        240,
+        80
+      ],
+      "size": [
+        150,
+        62
+      ]
+    },
+    {
+      "id": "ipfs",
+      "type": "external",
+      "label": "IPFS (Pinata)",
+      "sublabel": "encrypted proposal PDF",
+      "pos": [
+        490,
+        80
+      ],
+      "size": [
+        150,
+        62
+      ],
+      "tag": "CID + keccak256 on-chain"
+    },
+    {
+      "id": "actors",
+      "type": "external",
+      "label": "Participants",
+      "sublabel": "buyer · arbiter · bidders 2-4",
+      "pos": [
+        40,
+        298
+      ],
+      "size": [
+        150,
+        66
+      ]
+    },
+    {
+      "id": "cli",
+      "type": "frontend",
+      "label": "CLI + Dashboard",
+      "sublabel": "tasks/*.ts · web :8787",
+      "pos": [
+        260,
+        300
+      ],
+      "size": [
+        150,
+        62
+      ]
+    },
+    {
+      "id": "contract",
+      "type": "backend",
+      "label": "SealedProcurement",
+      "sublabel": "bid · finalize · reveal · escrow",
+      "pos": [
+        560,
+        298
+      ],
+      "size": [
+        170,
+        66
+      ],
+      "tag": "MAX_BIDS 20 · gwei (ADR-019)"
+    },
+    {
+      "id": "host",
+      "type": "security",
+      "label": "fhEVM host",
+      "sublabel": "ACL · InputVerifier · KMS verifier",
+      "pos": [
+        860,
+        300
+      ],
+      "size": [
+        160,
+        62
+      ]
+    },
+    {
+      "id": "relayer",
+      "type": "messagebus",
+      "label": "Zama Relayer",
+      "sublabel": "encrypt input · publicDecrypt",
+      "pos": [
+        390,
+        520
+      ],
+      "size": [
+        140,
+        62
+      ]
+    },
+    {
+      "id": "kms",
+      "type": "security",
+      "label": "Threshold KMS",
+      "sublabel": "MPC decrypt + proof",
+      "pos": [
+        610,
+        520
+      ],
+      "size": [
+        140,
+        62
+      ]
+    },
+    {
+      "id": "coproc",
+      "type": "cloud",
+      "label": "Coprocessor",
+      "sublabel": "ZKPoK verify · FHE exec",
+      "pos": [
+        830,
+        520
+      ],
+      "size": [
+        140,
+        62
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Ethereum Sepolia / localhost mock",
+      "wraps": [
+        "contract",
+        "host"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Zama FHE off-chain stack",
+      "wraps": [
+        "relayer",
+        "kms",
+        "coproc"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "actors",
+      "to": "cli",
+      "label": "operate",
+      "variant": "emphasis"
+    },
+    {
+      "from": "cli",
+      "to": "contract",
+      "label": "lifecycle txs",
+      "variant": "emphasis"
+    },
+    {
+      "from": "cli",
+      "to": "clientmods",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "from": "clientmods",
+      "to": "ipfs",
+      "label": "AES-256-GCM PDF",
+      "variant": "dashed"
+    },
+    {
+      "from": "cli",
+      "to": "relayer",
+      "label": "encrypt bid (ZKPoK) · publicDecrypt",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "route": "orthogonal-v"
+    },
+    {
+      "from": "relayer",
+      "to": "kms",
+      "label": "decrypt + proof",
+      "variant": "security"
+    },
+    {
+      "from": "contract",
+      "to": "host",
+      "label": "FHE ops · checkSignatures",
+      "variant": "security"
+    },
+    {
+      "from": "host",
+      "to": "coproc",
+      "label": "symbolic ops → exec",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "입찰 봉인 (비공개 경계)",
+      "items": [
+        "입찰가는 euint64 암호문 — relayer-sdk가 ZKPoK와 함께 생성, 패자 가격은 영원히 비공개",
+        "제안서 PDF는 AES-256-GCM 암호화 후 IPFS 핀닝, 온체인엔 CID + keccak256만 (ADR-003/016)",
+        "보증금은 전원 동일 고정액이라 가격 정보를 누설하지 않음 (ADR-004)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "개찰 · 공개 (셀프 릴레잉)",
+      "items": [
+        "finalize: 암호문 running-min O(n), MAX_BIDS 20 (ADR-011)",
+        "reveal: 누구나 publicDecrypt로 KMS 복호값+증명을 받아 제출 — 온체인 checkSignatures가 검증",
+        "타임아웃 시 abortReveal로 전액 환불 (ADR-014/017)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "에스크로 · 정산",
+      "items": [
+        "공고 시 발주자가 예산 전액 예치 — 낙찰자는 발주자를 신뢰할 필요 없음 (ADR-013)",
+        "Open → RevealPending → Revealed → Contracted → Inspected → Settled / Failed",
+        "검수는 2-of-3 서명 (ADR-005), 환불은 pull 패턴, 미이행 시 보증금 몰수"
+      ]
+    }
+  ]
+}

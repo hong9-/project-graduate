@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Sealed-Bid Procurement on fhEVM",
+    "subtitle": "Zama fhEVM 기반 봉인입찰 조달 시스템 — 졸업프로젝트 (2026-07)",
+    "output": "sealed-procurement.html"
+  },
+  "components": [
+    { "id": "users", "type": "external", "label": "Buyer / Bidders", "sublabel": "hardhat signers", "pos": [40, 330], "size": [130, 62] },
+    { "id": "front", "type": "frontend", "label": "CLI + Dashboard", "sublabel": "tasks/*.ts · web :8787", "pos": [260, 330], "size": [140, 62] },
+    { "id": "contract", "type": "backend", "label": "SealedProcurement", "sublabel": "bid · finalize · reveal · escrow", "pos": [640, 330], "size": [160, 62], "tag": "MAX_BIDS 20" },
+    { "id": "host", "type": "security", "label": "fhEVM Host", "sublabel": "ACL / InputVerifier / KMS", "pos": [880, 330], "size": [140, 62] },
+    { "id": "relayer", "type": "messagebus", "label": "Zama Relayer", "sublabel": "relayer-sdk 0.4.4", "pos": [470, 95], "size": [130, 62] },
+    { "id": "copro", "type": "cloud", "label": "Coprocessor", "sublabel": "ZKPoK verify · FHE exec", "pos": [660, 95], "size": [140, 62] },
+    { "id": "kms", "type": "security", "label": "Threshold KMS", "sublabel": "13-node MPC · 7/13", "pos": [860, 95], "size": [140, 62] },
+    { "id": "clientmod", "type": "backend", "label": "client/ modules", "sublabel": "proposal · ipfs · reveal", "pos": [260, 500], "size": [140, 62] },
+    { "id": "ipfs", "type": "external", "label": "IPFS (Pinata)", "sublabel": "encrypted proposal PDF", "pos": [470, 500], "size": [140, 62], "tag": "CID + hash on-chain" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Zama FHE off-chain stack", "wraps": ["relayer", "copro", "kms"] },
+    { "kind": "region", "label": "Ethereum Sepolia / localhost mock", "wraps": ["contract", "host"] }
+  ],
+  "connections": [
+    { "from": "users", "to": "front", "label": "operate", "variant": "emphasis" },
+    { "from": "front", "to": "contract", "label": "lifecycle txs", "variant": "emphasis" },
+    { "from": "front", "to": "relayer", "label": "encrypt bid + ZKPoK", "fromSide": "top", "toSide": "left", "route": "orthogonal-v" },
+    { "from": "front", "to": "clientmod", "fromSide": "bottom", "toSide": "top" },
+    { "from": "clientmod", "to": "ipfs", "label": "AES-256-GCM PDF", "variant": "dashed", "labelDy": -25 },
+    { "from": "relayer", "to": "copro", "label": "verify ZKPoK", "labelDy": -25 },
+    { "from": "kms", "to": "relayer", "label": "plaintext + proof", "variant": "security", "fromSide": "bottom", "toSide": "bottom", "via": [[930, 225], [535, 225]] },
+    { "from": "contract", "to": "copro", "label": "FHE ops (lt · select)", "variant": "dashed", "fromSide": "top", "toSide": "bottom", "route": "orthogonal-v" },
+    { "from": "contract", "to": "host", "label": "verify", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "입찰 (비공개 경계)", "items": ["입찰가는 FHE 암호문(euint64) — 패자 입찰가는 영원히 비공개", "제안서 PDF는 AES-256-GCM 암호화 후 IPFS, 온체인엔 CID + keccak256만", "가격·예산 단위는 gwei (ADR-019)"] },
+    { "dot": "emerald", "title": "개찰·공개", "items": ["finalize: 암호문 상태 running-min O(n), MAX_BIDS = 20 (ADR-011)", "reveal: makePubliclyDecryptable → 누구나 publicDecrypt → 온체인 checkSignatures 검증 (셀프 릴레잉)"] },
+    { "dot": "rose", "title": "에스크로·정산", "items": ["Open → Closed → RevealPending → Revealed → Contracted → Inspected → Settled", "환불은 pull 패턴(pendingReturns + withdraw), 미이행 시 보증금 몰수"] }
+  ]
+}
