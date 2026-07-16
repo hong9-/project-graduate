@@ -83,6 +83,24 @@
 
 - [x] **아키텍처 다이어그램 v2 + 미결 #4 등재 (2026-07-15~16)** — archify로 [diagrams/sealed-procurement-v2.html](diagrams/sealed-procurement-v2.html) 신규 작성(코드베이스 기준 재구성, 수정용 JSON 소스 동봉; v1도 보존). 설계 논의로 [open-questions.md](open-questions.md) **#4**(사전 적격심사/2단계 입찰 — 부실 제안서 저가 낙찰 경로와 방어 3겹 정리) + **#4-a**(심사↔입찰 비연결화 5안 비교표 — 블라인드 서명·Semaphore ZK 집합 소속·신원 봉인 역전 등; MAX_BIDS=20 전제에서 ③ Semaphore식이 유력, 최소 승인 인원 규칙 필요) 등재
 
+- [x] **React 대시보드 v1 (2026-07-16, 사용자 요청)** — `webapp/`(Vite + React 19 + Tailwind v4 + shadcn 스타일 수제 컴포넌트, react-router, sonner) 신설. `web/dashboard.html`은 React 검증 완료까지 `/legacy`로 유지
+  - **발주자 페이지** `/buyer`: 공고 생성 폼(예산·최저가·접수기간·보증금·요율·타임아웃 3종 + **입찰자 슬롯 수 1~18 선택**), 기존 공고 연결, 관리 탭(단계 스테퍼·스탯 그리드·접수 입찰 테이블(가격 비표시)·참여자/환불 테이블·검수 2-of-3 UI(발주자/중재자/낙찰자 선택)·tx 로그·mock 시간 이동 버튼·입찰자 접속 링크 복사)
+  - **입찰자 페이지** `/bidder/<주소>`: 공고 ID 입력 입장, 슬롯 선택(제출 여부 표시), **제안서 드래그앤드랍 업로드**(5MB 제한, base64 전송), **입찰가 콤마 자동 포맷 입력**(예산/최저가 클라이언트 검증), 제출 결과(CID·proposalHash·AES 키)를 localStorage 보관, 개찰 후 낙찰/패자 분기(보증금 예치·환불 인출)
+  - **서버 확장** (tasks/dashboard.ts): notice/attach가 `bidderCount` 수용(세션 슬롯 수, hardhat 계정 배정, 최대 18), bid가 `slot`+`fileName`+`fileBase64` 수용(legacy `signer`도 호환)·중복/범위 가드·세션 bids 기록, state에 bidderCount/maxBidderSlots/bids 노출, webapp/dist 정적 서빙 + SPA 폴백 + `/legacy` 라우트
+  - 검증: 로컬 목에서 슬롯 5명 공고 → 파일 입찰 2건 → 중복/범위 에러 확인 → 시간 이동 → 개찰 → 공개(700 gwei 낙찰) → 보증금 → 검수 2표 → 정산 → 인출 완주. `tsc --noEmit`·`vite build`·루트 `npm run lint` 클린(webapp은 루트 eslint/prettier에서 제외, 자체 typecheck 사용)
+  - 미결/후속: 웹앱 자체 eslint 미구성, 브라우저 실사용 QA(드래그앤드랍·다크모드 토글) 후 legacy 제거 판단
+
+- [x] **온체인 내역 타임라인 + 컬러 시스템 개편 (2026-07-16, 사용자 요청)**:
+  - **`/api/events`** (tasks/dashboard.ts): 컨트랙트 이벤트 전체를 `queryFilter("*")`로 조회(공개 RPC의 getLogs 범위 제한 대비 최근 45k 블록 폴백), 이벤트명·명명된 인자·블록·타임스탬프 반환. 세션 로그와 달리 **서버 재시작·attach 후에도 체인에서 전체 이력 복원** — 실측 확인(정산 완료 공고 attach → 11건 전부 재구성)
+  - **OnchainLog 컴포넌트**: 발주자 관리 탭(전체) + 입찰자 페이지(최근 8건) 타임라인. 이벤트별 한국어 서술로 공개·비공개 경계를 명시(BidSubmitted="입찰가는 암호문 봉인, 해시·CID만 공개", Revealed="공개된 값은 낙찰자·낙찰가 2개가 전부"). sepolia면 Etherscan tx 링크. 목 모드에서 `PublicDecryptionVerified`(KMS 검증)도 컨트랙트 주소로 잡힘 → 라벨 매핑 포함
+  - **컬러 시스템**: 다크 = 네이비 계열(oklch hue 262 표면·보더·프라이머리), 라이트 = 쿨톤. Card에 `tint` prop 신설(파스텔 bg + 동일 색상 진한 border, 라이트/다크 모두 정의) — 공고 생성=blue, 관리 현황=indigo, 접수 입찰=violet, 참여자·환불=teal, 온체인 내역=cyan, 세션 tx 로그=slate, 내 입찰(봉인)=emerald, 개찰 결과=amber, 유찰/실패=rose
+  - 검증: tsc·vite build·루트 lint 클린. 논문 시연 포인트: 온체인 내역 화면 자체가 "패자 입찰가 영구 비공개" 실증 스크린샷 재료 (thesis-notes §6)
+
+- [x] **공고 목록·다중 공고 관리 (2026-07-16, 사용자 요청)** — 세션이 공고 1건만 기억하던 한계 해소:
+  - **서버** (tasks/dashboard.ts): 공고 레지스트리를 `deployments/dashboard-registry.<network>.json`에 영속 저장(생성·연결 시 자동 등록, 재시작에도 유지). 세션 상태(tx 로그·입찰 기록·슬롯 수·KMS 지연)를 **컨트랙트별 Map으로 분리** — 공고 전환이 다른 공고의 기록을 지우지 않음(전환 A→B→A에서 A의 bids/log 보존 검증). `GET /api/notices`가 레지스트리 + 체인 실시간 상태(phase·bidCount·마감·에스크로) 반환, 코드 없는 주소는 `missing` 플래그(목 노드 재시작 대비). `forget` 액션으로 목록 제거(체인 데이터는 불변)
+  - **UI**: 발주자 페이지에 **"공고 목록" 탭** 신설 — 공고별 카드(단계 배지 색상 매핑·예산·입찰 n/슬롯·마감·에스크로·현재 연결 링 표시)에서 관리 전환 / 입찰자 링크 복사 / 목록에서 제거. typechain queryFilter("\*") 타입 거부는 BaseContract 캐스팅으로 해소(루트 tsc 클린)
+  - 남은 한계(의도): active 공고는 서버 전역 1개라 발주자·입찰자 페이지가 **동시에 서로 다른 공고를 조작하면 세션이 전환**됨(입찰자 페이지에 전환 확인 카드 있음). 완전 해결은 전 API의 contract 파라미터화(stateless) — 필요해지면 후속 작업
+
 ## 다음 작업 (순서대로)
 
 8. **측정 마무리 (선택, 논문 평가 절 보강)** — finalize 가스 스케일 곡선(n=1,5,10,20 Sepolia 실측: 회당 공고 배포+n건 입찰 필요), inputProof 크기 기록, 평문 commit-reveal 베이스라인 대비 submitBid 오버헤드 %, eaddress vs euint32 벤치(ADR-007 정당화)

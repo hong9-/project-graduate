@@ -61,14 +61,19 @@ npx hardhat --network localhost procurement:status   --contract 0x..
 # 실패 경로: procurement:abort(공개 타임아웃) / procurement:forfeit(미이행 몰수)
 ```
 
-### 웹 대시보드 (tasks/dashboard.ts + web/dashboard.html)
+### 웹 대시보드 (tasks/dashboard.ts + webapp/ React 앱, web/dashboard.html은 legacy)
 
 ```bash
+cd webapp && npm install && npm run build   # 최초 1회 (React 빌드 → webapp/dist)
 npx hardhat --network localhost dashboard   # http://127.0.0.1:8787 (목 — 시간 이동 버튼 지원)
 SEPOLIA_RPC_URL=... npx hardhat --network sepolia dashboard
 ```
 
-버튼으로 전 라이프사이클 실행(공고→입찰→개찰→공개→보증금→검수→정산→인출), 단계·참여자·가스·KMS 지연 실시간 표시. 서버가 hardhat 계정으로 서명하는 데모 콘솔이므로 127.0.0.1 바인딩 고정(외부 공개 금지).
+- `/` = React 앱(webapp/dist, Vite + React 19 + Tailwind v4 + shadcn 스타일, 다크/라이트 토글). `/legacy` = 기존 단일 HTML 콘솔(React 검증 완료까지 유지). dist가 없으면 `/`도 legacy로 폴백
+- **발주자 페이지** `/buyer`: 공고 생성(예산·최저가·기간·보증금·요율 + **입찰자 슬롯 수 1~18 설정**), 기존 공고 연결, 라이프사이클 관리(개찰/공개/검수 2-of-3/정산/실패 경로, mock 시간 이동)
+- **입찰자 페이지** `/bidder/<컨트랙트주소>`: 공고 ID로 접속, 제안서 드래그앤드랍 업로드, 입찰가 천 단위 콤마 자동 입력, 제출 후 CID·해시·AES 키 표시(localStorage 보관)
+- 프론트 개발은 `cd webapp && npm run dev`(Vite dev 서버, /api를 8787로 프록시). 타입체크 `npm run typecheck` — 루트 eslint/prettier에서 webapp은 제외
+- 서버가 hardhat 계정으로 서명하는 데모 콘솔(JSON API는 세션당 공고 1건)이므로 127.0.0.1 바인딩 고정(외부 공개 금지). bid API는 `slot`(1-based)·`fileBase64` 수용, legacy 페이지의 `signer` 파라미터도 호환
 
 가격·예산은 **gwei 단위**(ADR-019). 제안서는 AES-256-GCM 암호화 후 IPFS 업로드되고 키는 출력됨(낙찰 시 발주자에게 오프체인 전달, ADR-016). 클라이언트 순수 모듈은 [client/](client/) (proposal.ts / ipfs.ts / reveal.ts).
 
