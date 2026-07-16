@@ -10,7 +10,7 @@ import { vars } from "hardhat/config";
 import "solidity-coverage";
 
 import "./tasks/accounts";
-import "./tasks/FHECounter";
+import "./tasks/dashboard";
 import "./tasks/procurement";
 
 // Run 'npx hardhat vars setup' to see the list of variables that need to be set
@@ -57,7 +57,8 @@ const config: HardhatUserConfig = {
         count: 10,
       },
       chainId: 11155111,
-      url: `https://sepolia.infura.io/v3/${INFURA_API_KEY}`,
+      // SEPOLIA_RPC_URL overrides Infura (e.g. a public endpoint when no valid key is set)
+      url: process.env.SEPOLIA_RPC_URL ?? `https://sepolia.infura.io/v3/${INFURA_API_KEY}`,
     },
   },
   paths: {

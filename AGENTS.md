@@ -43,7 +43,7 @@ npx hardhat node         # 로컬 노드 (목 모드, 상태 유지)
 
 - Sepolia 자격증명은 `npx hardhat vars set MNEMONIC` / `INFURA_API_KEY` (커밋되지 않음). IPFS 핀닝은 `PINATA_JWT` 환경변수 (없으면 dev 플레이스홀더 CID)
 - 목 테스트에서 HCU 측정: `hre.fhevm.computeTransactionHCU(txReceipt)`
-- 템플릿 예제(FHECounter.sol 등)는 SealedProcurement 구현 후 제거 예정
+- `npm run deploy:sepolia`(deploy/deploy.ts)는 데모 공고 1건을 hardhat-deploy로 배포(BUDGET_GWEI 등 env로 조정). 평소 공고는 `procurement:notice` 사용
 
 ### 라이프사이클 CLI (tasks/procurement.ts — localhost 목/Sepolia 공용)
 
@@ -60,6 +60,15 @@ npx hardhat --network localhost procurement:withdraw --contract 0x.. --signer 3
 npx hardhat --network localhost procurement:status   --contract 0x..
 # 실패 경로: procurement:abort(공개 타임아웃) / procurement:forfeit(미이행 몰수)
 ```
+
+### 웹 대시보드 (tasks/dashboard.ts + web/dashboard.html)
+
+```bash
+npx hardhat --network localhost dashboard   # http://127.0.0.1:8787 (목 — 시간 이동 버튼 지원)
+SEPOLIA_RPC_URL=... npx hardhat --network sepolia dashboard
+```
+
+버튼으로 전 라이프사이클 실행(공고→입찰→개찰→공개→보증금→검수→정산→인출), 단계·참여자·가스·KMS 지연 실시간 표시. 서버가 hardhat 계정으로 서명하는 데모 콘솔이므로 127.0.0.1 바인딩 고정(외부 공개 금지).
 
 가격·예산은 **gwei 단위**(ADR-019). 제안서는 AES-256-GCM 암호화 후 IPFS 업로드되고 키는 출력됨(낙찰 시 발주자에게 오프체인 전달, ADR-016). 클라이언트 순수 모듈은 [client/](client/) (proposal.ts / ipfs.ts / reveal.ts).
 

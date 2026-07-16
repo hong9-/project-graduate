@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SealedProcurement 대시보드</title>
+    <style>
+      :root {
+        --surface: #fcfcfb;
+        --plane: #f9f9f7;
+        --ink: #0b0b0b;
+        --ink-2: #52514e;
+        --muted: #898781;
+        --hairline: #e1e0d9;
+        --border: rgba(11, 11, 11, 0.1);
+        --accent: #2a78d6;
+        --accent-ink: #ffffff;
+        --good: #0ca30c;
+        --good-text: #006300;
+        --critical: #d03b3b;
+        --warning: #fab219;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --surface: #1a1a19;
+          --plane: #0d0d0d;
+          --ink: #ffffff;
+          --ink-2: #c3c2b7;
+          --muted: #898781;
+          --hairline: #2c2c2a;
+          --border: rgba(255, 255, 255, 0.1);
+          --accent: #3987e5;
+          --good-text: #0ca30c;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--plane);
+        color: var(--ink);
+        font:
+          14px/1.5 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      main {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 20px 16px 48px;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0;
+      }
+      h2 {
+        font-size: 13px;
+        color: var(--ink-2);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        margin: 0 0 10px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .badge {
+        font-size: 12px;
+        padding: 2px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--ink-2);
+        background: var(--surface);
+      }
+      .badge.net {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin-bottom: 14px;
+      }
+      .grid {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: 1fr 1fr;
+        align-items: start;
+      }
+      @media (max-width: 840px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      /* phase stepper */
+      .steps {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .step {
+        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--hairline);
+        color: var(--muted);
+        background: transparent;
+      }
+      .step.done {
+        color: var(--good-text);
+        border-color: var(--good-text);
+      }
+      .step.now {
+        color: var(--accent-ink);
+        background: var(--accent);
+        border-color: var(--accent);
+        font-weight: 600;
+      }
+      .step.fail {
+        color: #fff;
+        background: var(--critical);
+        border-color: var(--critical);
+        font-weight: 600;
+      }
+      /* stat tiles */
+      .tiles {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      }
+      .tile {
+        border: 1px solid var(--hairline);
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+      .tile .k {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .tile .v {
+        font-size: 20px;
+        font-weight: 650;
+        margin-top: 2px;
+      }
+      .tile .s {
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+      /* forms & buttons */
+      label {
+        display: block;
+        font-size: 12px;
+        color: var(--ink-2);
+        margin: 8px 0 2px;
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid var(--hairline);
+        border-radius: 6px;
+        background: var(--plane);
+        color: var(--ink);
+        font: inherit;
+      }
+      button {
+        padding: 7px 14px;
+        border: 0;
+        border-radius: 7px;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 600;
+        background: var(--accent);
+        color: var(--accent-ink);
+        margin-top: 10px;
+      }
+      button.ghost {
+        background: transparent;
+        color: var(--accent);
+        border: 1px solid var(--accent);
+      }
+      button.danger {
+        background: transparent;
+        color: var(--critical);
+        border: 1px solid var(--critical);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: wait;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: end;
+        flex-wrap: wrap;
+      }
+      .row > div {
+        flex: 1;
+        min-width: 110px;
+      }
+      /* signers */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      th {
+        text-align: left;
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 500;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--hairline);
+      }
+      td {
+        padding: 5px 8px;
+        border-bottom: 1px solid var(--hairline);
+        font-size: 13px;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      td.num {
+        text-align: right;
+      }
+      .addr {
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #toast {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--critical);
+        color: #fff;
+        padding: 8px 16px;
+        border-radius: 8px;
+        max-width: 90vw;
+        display: none;
+        z-index: 10;
+      }
+      .win {
+        border-left: 3px solid var(--good);
+        padding-left: 12px;
+      }
+      .lose {
+        border-left: 3px solid var(--critical);
+        padding-left: 12px;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>봉인입찰 조달 대시보드</h1>
+        <span class="badge net" id="net">…</span>
+        <span class="badge" id="chainTime">chain time —</span>
+        <span class="badge addr" id="contractBadge">컨트랙트 없음</span>
+      </header>
+
+      <div class="card">
+        <h2>라이프사이클</h2>
+        <div class="steps" id="steps"></div>
+        <div class="tiles" style="margin-top: 12px" id="tiles"></div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <div class="card" id="actionCard">
+            <h2>다음 행동</h2>
+            <div id="actions"></div>
+          </div>
+          <div class="card">
+            <h2>참여자</h2>
+            <div class="scroll"><table id="signers"></table></div>
+          </div>
+        </div>
+        <div>
+          <div class="card">
+            <h2>트랜잭션 기록</h2>
+            <div class="scroll"><table id="log"></table></div>
+            <div class="muted" id="logSum"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+    <div id="toast"></div>
+
+    <script>
+      const PHASES = ["Open", "Closed", "RevealPending", "Revealed", "Contracted", "Inspected", "Settled", "Failed"];
+      const PHASE_KO = {
+        Open: "입찰 접수",
+        Closed: "마감",
+        RevealPending: "개찰·공개 대기",
+        Revealed: "낙찰 공개",
+        Contracted: "계약(보증금)",
+        Inspected: "검수 통과",
+        Settled: "정산 완료",
+        Failed: "유찰/실패",
+      };
+      let S = null; // last /api/state
+      let busy = false;
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) =>
+        String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const short = (a) => (a ? a.slice(0, 6) + "…" + a.slice(-4) : "—");
+      const gwei = (v) => Number(v).toLocaleString() + " gwei";
+
+      function toast(msg) {
+        const t = $("toast");
+        t.textContent = msg;
+        t.style.display = "block";
+        setTimeout(() => {
+          t.style.display = "none";
+        }, 6000);
+      }
+
+      async function api(path, body) {
+        busy = true;
+        render();
+        try {
+          const res = await fetch("/api/" + path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body ?? {}),
+          });
+          const data = await res.json();
+          if (!res.ok || data.error) throw new Error(data.error ?? res.statusText);
+          if (data.aesKey) toast("입찰 완료 — AES 키(낙찰 시 발주자에게 전달): " + data.aesKey);
+          return data;
+        } catch (e) {
+          toast(e.message);
+          throw e;
+        } finally {
+          busy = false;
+          await refresh();
+        }
+      }
+
+      async function refresh() {
+        const res = await fetch("/api/state");
+        S = await res.json();
+        render();
+      }
+
+      function tile(k, v, s) {
+        return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`;
+      }
+
+      function txLink(hash) {
+        return S.mock
+          ? `<span class="addr">${hash.slice(0, 12)}…</span>`
+          : `<a class="addr" href="https://sepolia.etherscan.io/tx/${hash}" target="_blank">${hash.slice(0, 12)}…</a>`;
+      }
+
+      function actionsHtml() {
+        if (!S.contract)
+          return `
+    <label>예산 상한 (gwei)</label><input id="f-budget" value="10000" />
+    <div class="row">
+      <div><label>하한가 floor (gwei, 0=없음)</label><input id="f-floor" value="0" /></div>
+      <div><label>입찰 보증금 (ETH)</label><input id="f-deposit" value="0.001" /></div>
+    </div>
+    <div class="row">
+      <div><label>입찰 기간 (초)</label><input id="f-window" value="${S.mock ? 3600 : 900}" /></div>
+      <div><label>이행보증금율 (bp)</label><input id="f-rate" value="1000" /></div>
+    </div>
+    <button onclick="api('notice',{budgetGwei:$('f-budget').value,floorGwei:$('f-floor').value,depositEth:$('f-deposit').value,bidWindowSec:$('f-window').value,rateBp:$('f-rate').value})">공고 배포 (대금 전액 예치)</button>
+    <label style="margin-top:14px">또는 기존 컨트랙트 주소로 연결</label>
+    <div class="row"><div><input id="f-attach" placeholder="0x…" /></div><div style="flex:0"><button class="ghost" onclick="api('attach',{contract:$('f-attach').value})">연결</button></div></div>`;
+
+        const p = S.phase;
+        const now = Number(S.chainTime);
+        const deadline = Number(S.bidDeadline);
+        let html = "";
+
+        if (p === 0 && now <= deadline) {
+          html += `
+      <div class="row">
+        <div><label>입찰자</label><select id="f-signer"><option value="2">bidder 1</option><option value="3">bidder 2</option><option value="4">bidder 3</option></select></div>
+        <div><label>입찰가 (gwei, 암호화됨)</label><input id="f-price" value="800" /></div>
+      </div>
+      <label>제안서 내용 (AES-256-GCM 암호화 → IPFS)</label><textarea id="f-proposal" rows="2">demo proposal</textarea>
+      <button onclick="api('bid',{signer:$('f-signer').value,priceGwei:$('f-price').value,proposalText:$('f-proposal').value})">봉인 입찰 제출</button>
+      <div class="muted">마감까지 ${deadline - now}초 · 입찰가는 ZKPoK 증명과 함께 FHE 암호문으로 제출됩니다</div>`;
+          if (S.mock)
+            html += `<button class="ghost" onclick="api('advance-time',{to:${deadline}})">⏩ 마감 시각으로 이동 (mock)</button>`;
+        } else if (p === 0) {
+          html += `<button onclick="api('finalize')">개찰 (암호문 최저가 집계)</button>
+      <div class="muted">마감 경과 — 누구나 호출 가능</div>`;
+        } else if (p === 2) {
+          html += `<button onclick="api('reveal')">공개 (KMS publicDecrypt → reveal)</button>
+      <div class="muted">낙찰자·낙찰가 2개 값만 임계값 복호화로 공개됩니다</div>`;
+          const timeout = Number(S.finalizedAt) + Number(S.revealTimeout);
+          if (now > timeout)
+            html += `<button class="danger" onclick="api('abort')">abortReveal (타임아웃 유찰)</button>`;
+          else if (S.mock)
+            html += `<button class="ghost" onclick="api('advance-time',{to:${timeout}})">⏩ reveal 타임아웃으로 이동 (mock)</button>`;
+        } else if (p === 3) {
+          html += `<button onclick="api('bond')">이행보증금 예치 (낙찰자)</button>
+      <div class="muted">필요액 ${esc(S.performanceBondEth)} ETH — 입찰 보증금이 자동 전환되고 차액만 추가 납부 (ADR-012/018)</div>`;
+        } else if (p === 4) {
+          html += `<div class="muted">검수 투표 (3인 중 2표로 결정, 번복 가능)</div>
+      <div class="row">
+        <div><label>투표자</label><select id="f-voter"><option value="0">buyer</option><option value="1">arbiter</option></select></div>
+        <div style="flex:0"><button onclick="api('inspect',{signer:$('f-voter').value,approve:true})">승인</button></div>
+        <div style="flex:0"><button class="danger" onclick="api('inspect',{signer:$('f-voter').value,approve:false})">거부</button></div>
+      </div>`;
+          const dd = Number(S.contractedAt) + Number(S.deliveryWindow);
+          if (now > dd) html += `<button class="danger" onclick="api('forfeit')">forfeit (기한 미이행 몰수)</button>`;
+        } else if (p === 5) {
+          html += `<button onclick="api('settle')">정산 (낙찰자에게 대금+보증금 적립)</button>`;
+        } else if (p === 6 || p === 7) {
+          const done =
+            p === 6 ? "정산 완료 — 각자 인출(withdraw)만 남았습니다." : "유찰/실패 — 전원 환불이 적립되었습니다.";
+          html += `<div class="${p === 6 ? "win" : "lose"}">${done}</div>
+      <button class="ghost" onclick="api('notice',{budgetGwei:10000,bidWindowSec:${S.mock ? 3600 : 900}})" style="margin-top:12px">새 공고 배포</button>`;
+        } else {
+          html += `<div class="muted">대기 중…</div>`;
+        }
+        return html;
+      }
+
+      function render() {
+        if (!S) return;
+        $("net").textContent = S.network + (S.mock ? " (mock)" : "");
+        $("chainTime").textContent = "chain " + new Date(Number(S.chainTime) * 1000).toLocaleTimeString();
+        $("contractBadge").textContent = S.contract ? short(S.contract) : "컨트랙트 없음";
+
+        // stepper
+        const p = S.contract ? S.phase : -1;
+        $("steps").innerHTML =
+          PHASES.slice(0, 7)
+            .map((name, i) => {
+              let cls = "step";
+              if (p === 7) cls += i < 2 ? " done" : "";
+              else if (i < p) cls += " done";
+              else if (i === p) cls += " now";
+              return `<span class="${cls}">${i + 1}. ${PHASE_KO[name]}</span>`;
+            })
+            .join("") + (p === 7 ? `<span class="step fail">${PHASE_KO.Failed}</span>` : "");
+
+        // tiles
+        let tiles = "";
+        if (S.contract) {
+          tiles += tile("입찰", `${S.bidCount} / ${S.maxBids}`, "유효 여부는 비공개");
+          tiles += tile(
+            "예산 상한",
+            gwei(S.maxBudgetGwei),
+            Number(S.floorPriceGwei) > 0 ? "floor " + gwei(S.floorPriceGwei) : "floor 없음",
+          );
+          tiles += tile("에스크로", Number(S.escrowEth).toFixed(4) + " ETH");
+          if (S.winner && S.winner !== "0x0000000000000000000000000000000000000000")
+            tiles += tile("낙찰", gwei(S.winningPriceGwei), short(S.winner));
+          if (S.decryptLatencyMs)
+            tiles += tile("KMS 복호화 지연", (S.decryptLatencyMs / 1000).toFixed(1) + "초", "finalize → 증명 수신");
+          const totalGas = S.log.reduce((a, e) => a + Number(e.gasUsed), 0);
+          if (totalGas) tiles += tile("누적 가스", totalGas.toLocaleString(), S.log.length + " tx");
+        } else {
+          tiles = `<div class="muted">공고를 배포하거나 기존 컨트랙트에 연결하세요.</div>`;
+        }
+        $("tiles").innerHTML = tiles;
+
+        // actions
+        const wasFocused = document.activeElement && document.activeElement.tagName !== "BODY";
+        if (!busy && !wasFocused) $("actions").innerHTML = actionsHtml();
+        else if (busy) $("actions").innerHTML = `<div class="muted">트랜잭션 처리 중…</div>`;
+
+        // signers
+        $("signers").innerHTML =
+          `<tr><th>역할</th><th>주소</th><th class="num">잔액 (ETH)</th><th class="num">미인출 (ETH)</th><th></th></tr>` +
+          S.signers
+            .map((s) => {
+              const pend = S.pendingReturns && S.pendingReturns[s.address];
+              const isWinner = S.winner === s.address;
+              return `<tr>
+        <td>${esc(s.role)}${isWinner ? ' <span style="color:var(--good-text)">★ 낙찰</span>' : ""}</td>
+        <td class="addr">${short(s.address)}</td>
+        <td class="num">${Number(s.balanceEth).toFixed(4)}</td>
+        <td class="num">${pend ? Number(pend).toFixed(4) : "—"}</td>
+        <td>${pend ? `<button class="ghost" style="margin:0;padding:3px 10px" onclick="api('withdraw',{signer:${s.index}})">인출</button>` : ""}</td>
+      </tr>`;
+            })
+            .join("");
+
+        // tx log
+        $("log").innerHTML =
+          `<tr><th>단계</th><th class="num">가스</th><th class="num">수수료 (ETH)</th><th>tx</th></tr>` +
+          (S.log.length
+            ? S.log
+                .map(
+                  (e) => `<tr>
+        <td>${esc(e.step)}</td>
+        <td class="num">${Number(e.gasUsed).toLocaleString()}</td>
+        <td class="num">${Number(e.feeEth).toFixed(6)}</td>
+        <td>${txLink(e.txHash)}</td>
+      </tr>`,
+                )
+                .join("")
+            : `<tr><td colspan="4" class="muted">아직 없음</td></tr>`);
+        const totalFee = S.log.reduce((a, e) => a + Number(e.feeEth), 0);
+        $("logSum").textContent = S.log.length
+          ? `합계 ${S.log.reduce((a, e) => a + Number(e.gasUsed), 0).toLocaleString()} gas · ${totalFee.toFixed(6)} ETH`
+          : "";
+      }
+
+      refresh();
+      setInterval(() => {
+        if (!busy) refresh();
+      }, 4000);
+    </script>
+  </body>
+</html>
