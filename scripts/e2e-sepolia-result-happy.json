@@ -1,0 +1,119 @@
+{
+  "contract": "0x6f22FABA32d5C0Fb21bE0B06a5611A2Ea0Bb0d70",
+  "steps": [
+    {
+      "step": "deploy (notice)",
+      "txHash": "0x179d8b7bf72d9c56e172ef75f4a9eccb5ae6e3f7a2da63cd79b968c7bd9abb97",
+      "gasUsed": "2559626",
+      "feeEth": "0.002861852268339636",
+      "gasPriceGwei": "1.118074386",
+      "wallMs": 0
+    },
+    {
+      "step": "submitBid #1",
+      "txHash": "0xdbb70b5b0d10a89ffe110110a08c3f76fe6d991c64bda88389749730e69f9f2a",
+      "gasUsed": "417249",
+      "feeEth": "0.000469269596266065",
+      "gasPriceGwei": "1.124675185",
+      "wallMs": 12833
+    },
+    {
+      "step": "submitBid #2",
+      "txHash": "0x1992f903853bc904a1a9703ec0d8920ad2bde1d60d6c5d1e0325a6ca735e11ea",
+      "gasUsed": "400165",
+      "feeEth": "0.000428340549221785",
+      "gasPriceGwei": "1.070409829",
+      "wallMs": 14325
+    },
+    {
+      "step": "submitBid #3 (over budget -> invalid)",
+      "txHash": "0xa44928ecf7d26fb0e2b5980f8f809ffc05564381e11ead5ec813522b02633586",
+      "gasUsed": "400165",
+      "feeEth": "0.000480258980744185",
+      "gasPriceGwei": "1.200152389",
+      "wallMs": 14717
+    },
+    {
+      "step": "finalize (n=3)",
+      "txHash": "0x722c71903180732db53a4e9da25e735061d9b2c62476b6643ad1006aca3d761f",
+      "gasUsed": "476924",
+      "feeEth": "0.000522754208749612",
+      "gasPriceGwei": "1.096095413",
+      "wallMs": 5955
+    },
+    {
+      "step": "reveal",
+      "txHash": "0x3da4a47fcf1579b9b913aa5f6d7d698fdbd6ef18e0a75bea5908c9676f096282",
+      "gasUsed": "481181",
+      "feeEth": "0.000511363728781712",
+      "gasPriceGwei": "1.062726352",
+      "wallMs": 6703
+    },
+    {
+      "step": "depositPerformanceBond",
+      "txHash": "0x5d84033a8fdd20159e65a38e19f0ac0f3c665e77dd47f2cd4781c1a369924fd3",
+      "gasUsed": "55096",
+      "feeEth": "0.000063054683094816",
+      "gasPriceGwei": "1.144451196",
+      "wallMs": 11229
+    },
+    {
+      "step": "submitInspection #1 (buyer)",
+      "txHash": "0x34d3b01eb43521d5f0a22f3b491a0d1bd1e240403538d4dc19faeaca5e8b6ddb",
+      "gasUsed": "56765",
+      "feeEth": "0.00006710770583946",
+      "gasPriceGwei": "1.182202164",
+      "wallMs": 11511
+    },
+    {
+      "step": "submitInspection #2 (arbiter, decides)",
+      "txHash": "0x276d6363a115bf122d709508b0c929b75922116fbb23b94d50b1e0a4ad3bd597",
+      "gasUsed": "60014",
+      "feeEth": "0.000067328194487256",
+      "gasPriceGwei": "1.121874804",
+      "wallMs": 13001
+    },
+    {
+      "step": "settle",
+      "txHash": "0x5d8d8086d1e676fc9834624b9d75e17f9c45d8e96be0251368b011ceaa5b7746",
+      "gasUsed": "53455",
+      "feeEth": "0.000058150047853355",
+      "gasPriceGwei": "1.087831781",
+      "wallMs": 10660
+    },
+    {
+      "step": "withdraw (winner)",
+      "txHash": "0xd4e558a5cd3da3bf797fc4e02635c5359302a2f3fdbf7c0aa4322fc678a26d71",
+      "gasUsed": "30001",
+      "feeEth": "0.000030378130990614",
+      "gasPriceGwei": "1.012570614",
+      "wallMs": 11753
+    },
+    {
+      "step": "withdraw (loser)",
+      "txHash": "0xe8134171a804cd45a7a5d93eb85dbbac2326a5de04db361ab369481dee2a9383",
+      "gasUsed": "30001",
+      "feeEth": "0.000031682633212572",
+      "gasPriceGwei": "1.056052572",
+      "wallMs": 11585
+    },
+    {
+      "step": "withdraw (loser)",
+      "txHash": "0xca302c2488040cd5faf6d134cf05cc0e91898160f19138c781bac10869c3009a",
+      "gasUsed": "30001",
+      "feeEth": "0.000033672975455102",
+      "gasPriceGwei": "1.122395102",
+      "wallMs": 13175
+    },
+    {
+      "step": "withdraw (buyer)",
+      "txHash": "0x62ff45a4c6d6a27369d6ecbd73b1e2174d7c1aa2c8fd15ba1b67b765dae39bd5",
+      "gasUsed": "30001",
+      "feeEth": "0.000033120356015068",
+      "gasPriceGwei": "1.103975068",
+      "wallMs": 11148
+    }
+  ],
+  "totalGas": "5080644",
+  "decryptLatencyMs": 5581
+}

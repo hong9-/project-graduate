@@ -1,0 +1,72 @@
+{
+  "scenario": "failed",
+  "contract": "0x986de618eCe1796870175cC0265241bAf6433E9F",
+  "steps": [
+    {
+      "step": "deploy (notice)",
+      "txHash": "0xcffbb0bf33f461311b5bf832a77c641b3ec6b2f3b3c25c18a01896e064f2fd01",
+      "gasUsed": "2559626",
+      "feeEth": "0.00298313571563703",
+      "gasPriceGwei": "1.165457655",
+      "wallMs": 0
+    },
+    {
+      "step": "submitBid #1 (over budget -> invalid)",
+      "txHash": "0x141cb462ba631911cbcf903beb69905fcb3d87bec7960077472f84e3614f3050",
+      "gasUsed": "417265",
+      "feeEth": "0.00045333955628029",
+      "gasPriceGwei": "1.086454786",
+      "wallMs": 18142
+    },
+    {
+      "step": "submitBid #2 (over budget -> invalid)",
+      "txHash": "0xcbaa910bcbb51ccc39d14be97633ec961d996b2231568753fce565fc12777314",
+      "gasUsed": "400153",
+      "feeEth": "0.000434511123357298",
+      "gasPriceGwei": "1.085862466",
+      "wallMs": 12194
+    },
+    {
+      "step": "finalize (n=2)",
+      "txHash": "0xaf1a93a51d38cead9a5d317d097fd35a75f5db60f5d074f14289e42e9fb2e318",
+      "gasUsed": "393060",
+      "feeEth": "0.00044095886389536",
+      "gasPriceGwei": "1.121861456",
+      "wallMs": 11567
+    },
+    {
+      "step": "reveal (failed tender -> refunds)",
+      "txHash": "0x7744abc1166310763e1b892335093036dd96de257983b77192a7ce5b7dc146b9",
+      "gasUsed": "433814",
+      "feeEth": "0.000485079318295186",
+      "gasPriceGwei": "1.118173499",
+      "wallMs": 8473
+    },
+    {
+      "step": "withdraw (bidder)",
+      "txHash": "0xd8709688223c0b539cda81689b687c0ecfe3f0d5f3c87670a3bbc8d76e12cd75",
+      "gasUsed": "30001",
+      "feeEth": "0.000031911627395457",
+      "gasPriceGwei": "1.063685457",
+      "wallMs": 11365
+    },
+    {
+      "step": "withdraw (bidder)",
+      "txHash": "0xca8d6a22af0ea8b140d4f7b6f7c8b5a8e3c27fbece42ab3be07daa3b44338396",
+      "gasUsed": "30001",
+      "feeEth": "0.000031368552863576",
+      "gasPriceGwei": "1.045583576",
+      "wallMs": 11680
+    },
+    {
+      "step": "withdraw (buyer)",
+      "txHash": "0xe4118c461b7b8b599815f94cdf9ca49d8043539c68539b8d20d41d5635bb8396",
+      "gasUsed": "30001",
+      "feeEth": "0.000032825399263504",
+      "gasPriceGwei": "1.094143504",
+      "wallMs": 12879
+    }
+  ],
+  "totalGas": "4293921",
+  "decryptLatencyMs": 3568
+}
