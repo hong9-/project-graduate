@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SealedProcurement — As-Built Architecture",
+    "subtitle": "소스 기준 (2026-07-22) — mock은 localhost 전용, Sepolia는 실제 relayer · coprocessor · 임계값 KMS 스택",
+    "output": "sealed-procurement-as-built.html"
+  },
+  "components": [
+    {
+      "id": "actors",
+      "type": "external",
+      "label": "Participants",
+      "sublabel": "buyer s0 · arbiter s1 · bidders s2+",
+      "pos": [30, 330],
+      "size": [150, 66]
+    },
+    {
+      "id": "webapp",
+      "type": "frontend",
+      "label": "React Webapp",
+      "sublabel": "/buyer · /bidder/<addr>",
+      "tag": "지갑 없음 · 평문 전송",
+      "pos": [250, 330],
+      "size": [150, 66]
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "Dashboard Server",
+      "sublabel": "tasks/dashboard.ts :8787",
+      "tag": "hardhat 계정 서명 · 127.0.0.1",
+      "pos": [470, 330],
+      "size": [160, 66]
+    },
+    {
+      "id": "clientmods",
+      "type": "backend",
+      "label": "client/ modules",
+      "sublabel": "proposal · ipfs · reveal",
+      "pos": [470, 140],
+      "size": [160, 62]
+    },
+    {
+      "id": "ipfs",
+      "type": "external",
+      "label": "IPFS (Pinata)",
+      "sublabel": "AES-256-GCM PDF",
+      "tag": "CID + keccak256만 온체인",
+      "pos": [250, 140],
+      "size": [150, 62]
+    },
+    {
+      "id": "registry",
+      "type": "database",
+      "label": "Notice Registry",
+      "sublabel": "dashboard-registry.<net>.json",
+      "pos": [250, 520],
+      "size": [160, 62]
+    },
+    {
+      "id": "fhevm",
+      "type": "cloud",
+      "label": "hre.fhevm 런타임",
+      "sublabel": "encrypt input · publicDecrypt",
+      "pos": [720, 332],
+      "size": [150, 62]
+    },
+    {
+      "id": "mock",
+      "type": "cloud",
+      "label": "@fhevm/mock-utils",
+      "sublabel": "인메모리 FHE · 시간이동",
+      "tag": "localhost 전용",
+      "pos": [720, 140],
+      "size": [150, 62]
+    },
+    {
+      "id": "kms",
+      "type": "security",
+      "label": "Threshold KMS",
+      "sublabel": "MPC 복호화 + 서명 증명",
+      "pos": [990, 150],
+      "size": [150, 62]
+    },
+    {
+      "id": "relayer",
+      "type": "messagebus",
+      "label": "Zama Relayer",
+      "sublabel": "입력 중계 · publicDecrypt",
+      "pos": [990, 332],
+      "size": [150, 62]
+    },
+    {
+      "id": "coproc",
+      "type": "cloud",
+      "label": "Coprocessor",
+      "sublabel": "ZKPoK 검증 · FHE 실행",
+      "pos": [990, 520],
+      "size": [150, 62]
+    },
+    {
+      "id": "contract",
+      "type": "backend",
+      "label": "SealedProcurement",
+      "sublabel": "1 공고 = 1 인스턴스",
+      "tag": "MAX_BIDS 20 · gwei",
+      "pos": [500, 560],
+      "size": [170, 66]
+    },
+    {
+      "id": "host",
+      "type": "security",
+      "label": "fhEVM host",
+      "sublabel": "ACL · InputVerifier · KMSVerifier",
+      "pos": [740, 560],
+      "size": [160, 66]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Ethereum 체인 — Sepolia 또는 localhost 노드 (동일 코드)",
+      "wraps": ["contract", "host"]
+    },
+    {
+      "kind": "region",
+      "label": "Zama FHE 스택 — Sepolia에서만 실동작",
+      "wraps": ["kms", "relayer", "coproc"]
+    }
+  ],
+  "connections": [
+    {
+      "from": "actors",
+      "to": "webapp",
+      "variant": "emphasis"
+    },
+    {
+      "from": "webapp",
+      "to": "server",
+      "label": "평문 JSON",
+      "variant": "emphasis",
+      "labelDy": -14
+    },
+    {
+      "from": "server",
+      "to": "clientmods",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "from": "clientmods",
+      "to": "ipfs",
+      "label": "AES 업로드",
+      "variant": "dashed",
+      "labelDy": -14
+    },
+    {
+      "from": "server",
+      "to": "registry",
+      "label": "공고 영속화",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v"
+    },
+    {
+      "from": "server",
+      "to": "fhevm",
+      "label": "encrypt · publicDecrypt",
+      "labelAt": [675, 326]
+    },
+    {
+      "from": "fhevm",
+      "to": "mock",
+      "label": "localhost",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelDx": 40
+    },
+    {
+      "from": "fhevm",
+      "to": "relayer",
+      "label": "Sepolia",
+      "variant": "emphasis",
+      "labelDy": -14
+    },
+    {
+      "from": "relayer",
+      "to": "kms",
+      "label": "임계값 복호화",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelDx": 52
+    },
+    {
+      "from": "relayer",
+      "to": "coproc",
+      "label": "ZKPoK 검증",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [1113, 450]
+    },
+    {
+      "from": "server",
+      "to": "contract",
+      "label": "라이프사이클 tx 서명",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v"
+    },
+    {
+      "from": "contract",
+      "to": "host",
+      "label": "FHE ops · checkSignatures",
+      "variant": "security",
+      "labelAt": [705, 556]
+    },
+    {
+      "from": "coproc",
+      "to": "host",
+      "label": "심볼릭 op 실행",
+      "variant": "dashed",
+      "fromSide": "left",
+      "toSide": "right",
+      "route": "orthogonal-h"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Mock vs Sepolia 분기",
+      "items": [
+        "network.name으로만 분기 (dashboard.ts:80) — 컨트랙트는 ZamaEthereumConfig가 chainid로 host 주소 자동 선택",
+        "localhost: mock-utils 인메모리 FHE, evm 시간이동 버튼 지원 · Sepolia: 동일 코드가 실제 relayer→coprocessor→임계값 KMS 경유",
+        "relayer-sdk 직접 import 없음 — 모든 암복호는 hre.fhevm 단일 진입점 (Sepolia에서만 실제 릴레이)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "개찰 · 공개 (셀프 릴레잉)",
+      "items": [
+        "finalize: 암호문 running-min O(n), MAX_BIDS 20 → makePubliclyDecryptable + RevealReady 이벤트",
+        "누구나 publicDecrypt → reveal(clearPrice, clearIdx, proof) — 인코딩 순서 (price, idx), one-shot 재생 방지",
+        "Closed 단계는 예약만 됨 (Open→RevealPending 직행) · 타임아웃 시 abortReveal 전액 환불"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "신뢰 모델 — 데모 콘솔",
+      "items": [
+        "브라우저는 가격·파일을 평문 JSON으로 전송 — FHE 암호화·AES·IPFS·tx 서명 전부 서버 수행 (지갑 없음)",
+        "AES 키는 응답으로 반환되어 입찰자 localStorage 보관, 체인에 안 올라감 (ADR-016)",
+        "127.0.0.1 고정 데모 서버 — 설계 문서의 '클라이언트 로컬 암호화'와 다름 (architecture-as-built.md §6)"
+      ]
+    }
+  ]
+}

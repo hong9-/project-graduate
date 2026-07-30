@@ -1,6 +1,6 @@
 # 진행 상황
 
-최종 갱신: 2026-07-16
+최종 갱신: 2026-07-22
 
 ## 현재 단계
 
@@ -100,6 +100,11 @@
   - **서버** (tasks/dashboard.ts): 공고 레지스트리를 `deployments/dashboard-registry.<network>.json`에 영속 저장(생성·연결 시 자동 등록, 재시작에도 유지). 세션 상태(tx 로그·입찰 기록·슬롯 수·KMS 지연)를 **컨트랙트별 Map으로 분리** — 공고 전환이 다른 공고의 기록을 지우지 않음(전환 A→B→A에서 A의 bids/log 보존 검증). `GET /api/notices`가 레지스트리 + 체인 실시간 상태(phase·bidCount·마감·에스크로) 반환, 코드 없는 주소는 `missing` 플래그(목 노드 재시작 대비). `forget` 액션으로 목록 제거(체인 데이터는 불변)
   - **UI**: 발주자 페이지에 **"공고 목록" 탭** 신설 — 공고별 카드(단계 배지 색상 매핑·예산·입찰 n/슬롯·마감·에스크로·현재 연결 링 표시)에서 관리 전환 / 입찰자 링크 복사 / 목록에서 제거. typechain queryFilter("\*") 타입 거부는 BaseContract 캐스팅으로 해소(루트 tsc 클린)
   - 남은 한계(의도): active 공고는 서버 전역 1개라 발주자·입찰자 페이지가 **동시에 서로 다른 공고를 조작하면 세션이 전환**됨(입찰자 페이지에 전환 확인 카드 있음). 완전 해결은 전 API의 contract 파라미터화(stateless) — 필요해지면 후속 작업
+
+- [x] **as-built 아키텍처 문서 + 다이어그램 (2026-07-22, 사용자 요청)** — "Sepolia가 mock으로 표기된 것 아닌가" 지적을 계기로 소스 전수 확인 후 [architecture-as-built.md](architecture-as-built.md) 신설(컴포넌트 소스 매핑, mock vs Sepolia 분기표 — mock은 localhost 전용·Sepolia는 실제 relayer/coprocessor/임계값 KMS, 서버측 암호화 실태, 라이프사이클). archify 다이어그램 [diagrams/sealed-procurement-as-built.html](diagrams/sealed-procurement-as-built.html) 신규 + 기존 v2는 React 대시보드 반영 갱신
+  - **문서-소스 불일치 6건 발견** (as-built §6): ⚠ **architecture.md §3의 reveal 인코딩 순서가 반대로 기술됨** — 소스는 `abi.encode(clearPrice, clearIdx)` (price 먼저, SealedProcurement.sol:307). 그 외: 클라이언트 암호화 위치(문서=클라이언트 로컬 vs 실제=대시보드 서버), Closed 단계 미사용(Open→RevealPending 직행), relayer-sdk 버전 표기 드리프트(0.4.4 vs ^0.4.1), KMS 7/13은 소스 비검증 주장, 서버측 공고 레지스트리 미기재. ①은 사용자 승인 후 architecture.md §3에 정정 반영(2026-07-22), 나머지는 as-built §6에 기록만 유지
+
+- [x] **졸업작품 발표자료 제작 (2026-07-24, 사용자 요청)** — [presentation/sealed-procurement-defense.html](presentation/sealed-procurement-defense.html) (오프라인 단일 HTML 덱 22장, 15~20분 심사용) + 발표자 노트 + sources.json. build-html-slides 스킬 Full Validation 완주: Chromium 22장×3프로파일 렌더 → 독립 리뷰어 2명 전수 시각 검수(결함 발견: 한국어 단어 중간 줄바꿈 6장·하단 여백 과다 2장 → keep-all 전역 적용·14/18 재구성 후 재검증 통과) → 크로스리뷰 5장 + 품질 점수 **22/24**. 내용: 문제→선행 한계→C1 주장→경계/아키텍처/개찰/셀프릴레잉→에스크로→공격 2건→신뢰모델 lemma→HCU 22건 실측→Sepolia happy/유찰 실측→대시보드 데모→비교표→기여·한계. 에셋: 대시보드 카드 캡처 3장(WebP)·Pretendard/JetBrains Mono 로컬 번들(OFL). 발표자 이름·소속은 의도적으로 미기재(커버 하단에 필요 시 추가). 검증 워크스페이스: `~/.claude/build-html-slides/workspaces/sealed-procurement-defense-*` (증분 수정용 유지). 후속 수정: 사용자가 7장 다이어그램의 대시보드→릴레이어 점선이 SealedProcurement 노드를 관통하는 결함 발견 → 릴레이어를 Zama 박스 하단으로 재배치·하단 거터 우회 라우팅(부수 효과로 KMS→릴레이어 반환 엣지가 as-built 문서와 더 일치), 증분 재렌더·재검수·크로스리뷰·재점수(22/24 유지)까지 재완주
 
 ## 다음 작업 (순서대로)
 

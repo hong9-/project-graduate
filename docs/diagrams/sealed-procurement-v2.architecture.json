@@ -53,8 +53,9 @@
     {
       "id": "cli",
       "type": "frontend",
-      "label": "CLI + Dashboard",
-      "sublabel": "tasks/*.ts · web :8787",
+      "label": "Dashboard + CLI",
+      "sublabel": "webapp React · tasks/*.ts :8787",
+      "tag": "/buyer · /bidder/<addr>",
       "pos": [
         260,
         300
