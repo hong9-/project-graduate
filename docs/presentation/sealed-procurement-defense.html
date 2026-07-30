@@ -1,0 +1,1482 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>공개되는 것은 두 값뿐 — FHE 봉인입찰 조달 시스템</title>
+  <style>
+    @font-face {
+      font-family: 'Pretendard Variable';
+      src: url('assets/fonts/PretendardVariable.woff2') format('woff2-variations');
+      font-weight: 100 900;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'JetBrains Mono Variable';
+      src: url('assets/fonts/JetBrainsMono-Variable.woff2') format('woff2-variations');
+      font-weight: 100 800;
+      font-display: block;
+    }
+    :root {
+      --stage-width: 1280;
+      --stage-height: 720;
+      --night: #0B1322;
+      --night-2: #111C33;
+      --night-3: #182642;
+      --paper: #F6F3EC;
+      --paper-2: #ECE7DB;
+      --ink-n: #E9EEF8;
+      --ink-n-soft: #A8B4CC;
+      --ink-n-mute: #6B7A99;
+      --ink-p: #1A2338;
+      --ink-p-soft: #4E5A75;
+      --ink-p-mute: #8B94A9;
+      --amber: #F0B44E;
+      --amber-deep: #C98D25;
+      --mint: #5FD4A8;
+      --mint-deep: #2E9A72;
+      --violet: #8F97F5;
+      --violet-deep: #5A63C9;
+      --rose: #EF7684;
+      --rose-deep: #C74B5C;
+      --line-n: rgba(233, 238, 248, 0.14);
+      --line-n-soft: rgba(233, 238, 248, 0.08);
+      --line-p: rgba(26, 35, 56, 0.18);
+      --line-p-soft: rgba(26, 35, 56, 0.10);
+      --deck-bg: #060B15;
+      --slide-bg: var(--night);
+      --ink: var(--ink-n);
+      --nav-surface: rgba(13, 20, 36, 0.94);
+      --nav-border: rgba(233, 238, 248, 0.16);
+      --nav-ink: #E9EEF8;
+      --nav-muted: rgba(233, 238, 248, 0.55);
+      --nav-accent: #F0B44E;
+      --nav-hover: rgba(240, 180, 78, 0.14);
+      --font-display: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      --font-body: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      --font-mono: "JetBrains Mono Variable", "Pretendard Variable", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; font-synthesis: none; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: var(--deck-bg); color: var(--ink); font-family: var(--font-body); }
+    button, input { font: inherit; }
+    h1, h2, h3, .display-type { font-family: var(--font-display); }
+    code, pre, .m { font-family: var(--font-mono); }
+
+    .stage-wrap { position: fixed; inset: 0; overflow: hidden; }
+    .stage {
+      position: absolute;
+      width: 1280px;
+      height: 720px;
+      transform-origin: top left;
+      background: var(--slide-bg);
+    }
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      visibility: hidden;
+      overflow: hidden;
+      isolation: isolate;
+      opacity: 0;
+      transform: translateX(20px);
+      transition: opacity 360ms ease, transform 360ms ease, visibility 360ms;
+      background: var(--night);
+      color: var(--ink-n);
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+    .slide.active { z-index: 1; visibility: visible; opacity: 1; transform: none; }
+    .slide-media { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+    .slide-content { position: relative; z-index: 2; display: flex; flex: 1; min-width: 0; min-height: 0; }
+    .key-visual, .logo, .title-art, .safe-media { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+    /* ---------- shared vocabulary ---------- */
+    .pad { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 56px 68px 60px; }
+    .slide.paper { background: var(--paper); color: var(--ink-p); }
+    .kick {
+      font-family: var(--font-body);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--amber);
+    }
+    .paper .kick { color: var(--amber-deep); }
+    .kick.mint { color: var(--mint); }
+    .paper .kick.mint { color: var(--mint-deep); }
+    .kick.violet { color: var(--violet); }
+    .paper .kick.violet { color: var(--violet-deep); }
+    .kick.rose { color: var(--rose); }
+    .paper .kick.rose { color: var(--rose-deep); }
+    h2.t {
+      margin: 12px 0 0;
+      font-size: 38px;
+      font-weight: 800;
+      line-height: 1.26;
+      letter-spacing: -0.015em;
+    }
+    .lede { margin: 14px 0 0; font-size: 19px; line-height: 1.6; color: var(--ink-n-soft); max-width: 940px; }
+    .paper .lede { color: var(--ink-p-soft); }
+    .grow { flex: 1; min-height: 0; }
+    .hair { border: 0; border-top: 1px solid var(--line-n); margin: 22px 0 0; }
+    .paper .hair { border-top-color: var(--line-p); }
+    .foot { display: flex; align-items: baseline; gap: 18px; margin-top: auto; padding-top: 18px; font-size: 13px; color: var(--ink-n-mute); }
+    .paper .foot { color: var(--ink-p-mute); }
+    .foot .m { font-size: 12.5px; }
+    strong { font-weight: 800; color: inherit; }
+    .hl-amber { color: var(--amber); font-weight: 700; }
+    .paper .hl-amber { color: var(--amber-deep); }
+    .hl-rose { color: var(--rose); font-weight: 700; }
+    .paper .hl-rose { color: var(--rose-deep); }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 5px 12px;
+      border: 1px solid var(--line-n);
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 12.5px; font-weight: 600;
+      color: var(--ink-n-soft);
+      white-space: nowrap;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+    .dot.mint { background: var(--mint); }
+    .dot.violet { background: var(--violet); }
+
+    .redact {
+      display: inline-block;
+      height: 16px;
+      border-radius: 3px;
+      background: repeating-linear-gradient(135deg, rgba(143,151,245,0.55) 0 5px, rgba(143,151,245,0.22) 5px 10px);
+      vertical-align: -2px;
+    }
+
+    /* ---------- S1 cover ---------- */
+    .cover-grid { display: grid; grid-template-columns: 600px 1fr; gap: 52px; flex: 1; min-height: 0; align-items: center; }
+    .cover-left { display: flex; flex-direction: column; }
+    .cover-title { margin: 20px 0 0; font-size: 60px; font-weight: 800; line-height: 1.18; letter-spacing: -0.02em; }
+    .cover-title .two { color: var(--amber); }
+    .cover-sub { margin: 22px 0 0; font-size: 18.5px; line-height: 1.62; color: var(--ink-n-soft); }
+    .cover-meta { display: flex; gap: 12px; margin-top: 32px; flex-wrap: wrap; }
+    .ledger {
+      border: 1px solid var(--line-n);
+      border-radius: 14px;
+      background: linear-gradient(160deg, var(--night-2), var(--night));
+      padding: 24px 26px 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+    .ledger-head { display: flex; justify-content: space-between; align-items: baseline; }
+    .ledger-head .m { font-size: 12px; color: var(--ink-n-mute); }
+    .ledger-title { font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.1em; color: var(--ink-n-soft); }
+    .ledger-row {
+      display: grid;
+      grid-template-columns: 44px 1fr 180px;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 2px;
+      border-top: 1px solid var(--line-n-soft);
+    }
+    .ledger-row:first-of-type { border-top: 0; margin-top: 12px; }
+    .ledger-ava {
+      width: 40px; height: 40px; border-radius: 10px;
+      display: grid; place-items: center;
+      font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+      background: var(--night-3); color: var(--ink-n-soft);
+      border: 1px solid var(--line-n-soft);
+    }
+    .ledger-addr { font-family: var(--font-mono); font-size: 14.5px; color: var(--ink-n-soft); }
+    .ledger-addr small { display: block; font-family: var(--font-body); font-size: 12.5px; color: var(--ink-n-mute); margin-top: 3px; letter-spacing: 0; }
+    .ledger-price { text-align: right; }
+    .ledger-price .win { font-family: var(--font-mono); font-size: 22px; font-weight: 800; color: var(--amber); }
+    .ledger-price .win small { font-size: 13px; font-weight: 600; }
+    .ledger-price .tag { display: block; margin-top: 3px; font-size: 12px; font-weight: 700; color: var(--amber); letter-spacing: 0.06em; }
+    .ledger-price .sealed-tag { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-n-mute); }
+    .ledger-note { margin-top: 14px; padding-top: 13px; border-top: 1px dashed var(--line-n); font-size: 13px; color: var(--ink-n-mute); line-height: 1.55; }
+
+    /* ---------- S2 problem ---------- */
+    .leak-grid { display: grid; grid-template-columns: 470px 1fr; gap: 54px; flex: 1; align-items: center; min-height: 0; }
+    .leak-big { font-size: 43px; font-weight: 800; line-height: 1.3; letter-spacing: -0.018em; margin: 0; }
+    .leak-list { display: flex; flex-direction: column; }
+    .leak-item { display: grid; grid-template-columns: 40px 1fr; gap: 18px; padding: 21px 0; border-top: 1px solid var(--line-n); }
+    .leak-item:first-child { border-top: 0; padding-top: 0; }
+    .leak-no { font-family: var(--font-mono); font-size: 20px; font-weight: 700; color: var(--rose); }
+    .leak-item h3 { margin: 0 0 7px; font-size: 20px; font-weight: 800; }
+    .leak-item p { margin: 0; font-size: 16px; line-height: 1.58; color: var(--ink-n-soft); }
+
+    /* ---------- S3 lineage ---------- */
+    .lineage { display: flex; flex-direction: column; margin-top: 26px; }
+    .lin-row { display: grid; grid-template-columns: 245px 1fr 340px; gap: 20px; align-items: center; padding: 14px 4px; border-top: 1px solid var(--line-n-soft); }
+    .lin-row:first-child { border-top: 0; }
+    .lin-name { font-size: 17px; font-weight: 800; }
+    .lin-name small { display: block; font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; color: var(--ink-n-mute); margin-top: 2px; }
+    .lin-how { font-size: 15px; color: var(--ink-n-soft); }
+    .lin-fail { font-size: 15px; font-weight: 700; color: var(--rose); display: flex; align-items: center; gap: 9px; }
+    .lin-fail::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--rose); flex: none; }
+    .lin-row.ours { border-top: 1px solid var(--line-n); background: linear-gradient(90deg, rgba(240,180,78,0.08), transparent 70%); border-radius: 0 0 10px 10px; }
+    .lin-row.ours .lin-fail { color: var(--mint); }
+    .lin-row.ours .lin-fail::before { background: var(--mint); }
+
+    /* ---------- S4 statement ---------- */
+    .stmt { display: flex; flex-direction: column; justify-content: center; flex: 1; }
+    .stmt h2 { margin: 26px 0 0; font-size: 56px; font-weight: 800; line-height: 1.24; letter-spacing: -0.02em; }
+    .stmt .after { margin: 30px 0 0; font-size: 20.5px; line-height: 1.66; color: var(--ink-n-soft); max-width: 1020px; }
+    .stmt .claimline { margin: 34px 0 0; display: flex; align-items: center; gap: 14px; }
+    .stmt .claimline .bar { width: 44px; height: 3px; background: var(--amber); border-radius: 2px; flex: none; }
+    .stmt .claimline p { margin: 0; font-size: 19px; font-weight: 700; color: var(--amber); }
+
+    /* ---------- S5 boundary ---------- */
+    .bound { display: flex; flex-direction: column; gap: 14px; margin-top: 26px; }
+    .bound-row {
+      display: grid; grid-template-columns: 205px 1fr 250px; gap: 22px; align-items: center;
+      border: 1px solid var(--line-p); border-radius: 12px; padding: 19px 24px;
+      background: #FFFFFF;
+    }
+    .bound-row.violet { border-left: 5px solid var(--violet-deep); }
+    .bound-row.inkline { border-left: 5px solid var(--ink-p); }
+    .bound-row.mute { border-left: 5px solid var(--ink-p-mute); }
+    .bound-tier { font-size: 18px; font-weight: 800; }
+    .bound-tier small { display: block; font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; color: var(--ink-p-mute); margin-top: 3px; }
+    .bound-items { font-size: 15.5px; line-height: 1.6; color: var(--ink-p-soft); }
+    .bound-note { font-size: 14px; line-height: 1.5; color: var(--ink-p-mute); border-left: 1px solid var(--line-p); padding-left: 18px; }
+    .bound-note b { color: var(--ink-p); font-weight: 800; }
+
+    /* ---------- diagrams ---------- */
+    .diagram { width: 100%; height: auto; display: block; }
+    .dg-node { fill: var(--night-2); stroke: rgba(233,238,248,0.22); stroke-width: 1.2; }
+    .dg-name { fill: var(--ink-n); font-family: var(--font-body); font-size: 17px; font-weight: 800; }
+    .dg-sub { fill: var(--ink-n-soft); font-family: var(--font-body); font-size: 13px; }
+    .dg-m { fill: var(--ink-n-mute); font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.06em; }
+    .dg-edge { stroke: #A8B4CC; stroke-width: 1.8; fill: none; }
+    .dg-edge.dash { stroke-dasharray: 6 5; stroke: #6B7A99; }
+    .dg-edge.accent { stroke: var(--amber); stroke-width: 2.2; }
+    .dg-elabel { fill: var(--ink-n-soft); font-family: var(--font-mono); font-size: 12px; }
+    .dg-boundary { fill: none; stroke-dasharray: 7 6; stroke-width: 1.4; }
+
+    .pipe-note { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+    .pipe-note .bar { width: 40px; height: 3px; background: var(--mint); border-radius: 2px; flex: none; }
+    .pipe-note p { margin: 0; font-size: 17.5px; font-weight: 700; color: var(--mint); }
+
+    /* ---------- S9 submit ---------- */
+    .sub3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 26px; margin-top: 34px; align-content: start; }
+    .sub-col { border-top: 3px solid var(--violet); padding-top: 18px; }
+    .sub-col.c2 { border-top-color: var(--mint); }
+    .sub-col.c3 { border-top-color: var(--amber); }
+    .sub-col .what { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.12em; color: var(--ink-n-mute); }
+    .sub-col h3 { margin: 8px 0 10px; font-size: 21px; font-weight: 800; }
+    .sub-col p { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--ink-n-soft); }
+    .sub-col .fact { margin-top: 16px; display: inline-flex; align-items: baseline; gap: 8px; font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-n-mute); border: 1px solid var(--line-n-soft); border-radius: 8px; padding: 7px 11px; }
+    .sub-col .fact b { color: var(--ink-n); font-weight: 700; font-size: 13.5px; }
+
+    /* ---------- S10 code ---------- */
+    .code-grid { display: grid; grid-template-columns: 590px 1fr; gap: 44px; margin-top: 26px; flex: 1; min-height: 0; align-items: start; }
+    pre.code {
+      margin: 0; padding: 24px 26px;
+      border: 1px solid var(--line-n); border-radius: 12px;
+      background: #0A101E;
+      font-family: var(--font-mono);
+      font-size: 14px; line-height: 1.75; color: var(--ink-n-soft);
+      overflow: hidden;
+    }
+    pre.code .fn { color: var(--violet); font-weight: 600; }
+    pre.code .cm { color: var(--ink-n-mute); }
+    pre.code .kw { color: var(--amber); }
+    .code-notes { display: flex; flex-direction: column; }
+    .code-note { padding: 15px 0; border-top: 1px solid var(--line-n-soft); }
+    .code-note:first-child { border-top: 0; padding-top: 2px; }
+    .code-note h3 { margin: 0 0 6px; font-size: 18px; font-weight: 800; }
+    .code-note p { margin: 0; font-size: 14.5px; line-height: 1.58; color: var(--ink-n-soft); }
+
+    /* ---------- S12 escrow rules ---------- */
+    .rule4 { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: min-content; gap: 18px 26px; margin-top: 28px; align-content: start; }
+    .rule { display: grid; grid-template-columns: 52px 1fr; gap: 16px; align-items: start; background: #FFFFFF; border: 1px solid var(--line-p); border-radius: 12px; padding: 19px 22px; }
+    .rule .ic { width: 46px; height: 46px; border-radius: 11px; display: grid; place-items: center; font-family: var(--font-mono); font-weight: 800; font-size: 16px; }
+    .rule .ic.a { background: rgba(240,180,78,0.16); color: var(--amber-deep); }
+    .rule .ic.b { background: rgba(95,212,168,0.16); color: var(--mint-deep); }
+    .rule .ic.c { background: rgba(143,151,245,0.16); color: var(--violet-deep); }
+    .rule .ic.d { background: rgba(26,35,56,0.08); color: var(--ink-p); }
+    .rule h3 { margin: 1px 0 6px; font-size: 18px; font-weight: 800; }
+    .rule p { margin: 0; font-size: 14.5px; line-height: 1.56; color: var(--ink-p-soft); }
+    .rule .adr { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-p-mute); margin-left: 8px; font-weight: 500; }
+
+    /* ---------- S13 attacks ---------- */
+    .atk { display: flex; flex-direction: column; gap: 18px; margin-top: 28px; }
+    .atk-row { display: grid; grid-template-columns: 1fr 46px 1fr; gap: 16px; align-items: stretch; }
+    .atk-cell { border-radius: 12px; padding: 19px 24px; background: #FFFFFF; border: 1px solid var(--line-p); }
+    .atk-cell.bad { border-left: 5px solid var(--rose-deep); }
+    .atk-cell.good { border-left: 5px solid var(--mint-deep); }
+    .atk-cell .lab { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.1em; font-weight: 700; }
+    .atk-cell.bad .lab { color: var(--rose-deep); }
+    .atk-cell.good .lab { color: var(--mint-deep); }
+    .atk-cell h3 { margin: 7px 0 7px; font-size: 18.5px; font-weight: 800; }
+    .atk-cell p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ink-p-soft); }
+    .atk-arrow { display: grid; place-items: center; color: var(--ink-p-mute); font-size: 22px; }
+
+    /* ---------- S14 trust ---------- */
+    .trust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 30px; align-items: stretch; }
+    .trust-table { width: 100%; border-collapse: collapse; }
+    .trust-table th { text-align: left; font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.1em; font-weight: 700; color: var(--ink-p-mute); padding: 0 0 12px; border-bottom: 1px solid var(--line-p); }
+    .trust-table td { padding: 19px 14px 19px 0; border-bottom: 1px solid var(--line-p-soft); font-size: 15px; line-height: 1.56; color: var(--ink-p-soft); vertical-align: top; }
+    .trust-table td:first-child { font-weight: 800; color: var(--ink-p); white-space: nowrap; padding-right: 22px; font-size: 15.5px; }
+    .lemma { border: 1px solid var(--line-p); border-left: 5px solid var(--violet-deep); border-radius: 12px; background: #FFFFFF; padding: 30px 30px; display: flex; flex-direction: column; justify-content: center; }
+    .lemma .lab { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.12em; font-weight: 700; color: var(--violet-deep); }
+    .lemma p.body { margin: 12px 0 0; font-size: 19.5px; font-weight: 700; line-height: 1.58; color: var(--ink-p); }
+    .lemma p.exc { margin: 14px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--ink-p-soft); }
+    .risk-strip { display: flex; align-items: center; gap: 12px; margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line-p); flex-wrap: wrap; }
+    .risk-strip .lab { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.1em; font-weight: 700; color: var(--ink-p-mute); margin-right: 6px; }
+    .risk-chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line-p); border-radius: 999px; background: #FFFFFF; font-size: 13.5px; font-weight: 600; color: var(--ink-p-soft); }
+    .risk-chip .dot { width: 7px; height: 7px; }
+    .risk-chip .dot.r { background: var(--rose-deep); }
+    .risk-chip .dot.a { background: var(--amber-deep); }
+
+    /* ---------- stat tiles ---------- */
+    .tiles { display: grid; gap: 18px; margin-top: 22px; }
+    .tiles.c3 { grid-template-columns: repeat(3, 1fr); }
+    .tiles.c4 { grid-template-columns: repeat(4, 1fr); }
+    .tile { border: 1px solid var(--line-n); border-radius: 12px; padding: 17px 20px 15px; background: var(--night-2); }
+    .paper .tile { background: #FFFFFF; border-color: var(--line-p); }
+    .tile .lab { font-size: 13px; font-weight: 600; color: var(--ink-n-mute); }
+    .paper .tile .lab { color: var(--ink-p-mute); }
+    .tile .val { margin-top: 7px; font-family: var(--font-mono); font-size: 25px; font-weight: 800; color: var(--ink-n); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+    .paper .tile .val { color: var(--ink-p); }
+    .tile .val small { font-size: 13.5px; font-weight: 600; color: var(--ink-n-soft); }
+    .paper .tile .val small { color: var(--ink-p-soft); }
+    .tile .sub { margin-top: 6px; font-size: 12.5px; line-height: 1.45; color: var(--ink-n-mute); }
+    .paper .tile .sub { color: var(--ink-p-mute); }
+
+    /* ---------- S16 gauge ---------- */
+    .gauge-wrap { margin-top: 20px; }
+    .gauge-row { display: grid; grid-template-columns: 110px 1fr 210px; gap: 18px; align-items: center; padding: 11px 0; }
+    .gauge-row .who { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--ink-n-soft); }
+    .gauge-bar { position: relative; height: 24px; border-radius: 6px; background: var(--night-3); overflow: hidden; }
+    .gauge-fill { position: absolute; inset: 0 auto 0 0; border-radius: 6px 0 0 6px; background: var(--violet); }
+    .gauge-fill.ok22 { width: 99.4%; }
+    .gauge-fill.n5 { width: 22.6%; }
+    .gauge-fill.over { width: 100%; background: repeating-linear-gradient(135deg, rgba(239,118,132,0.9) 0 8px, rgba(239,118,132,0.5) 8px 16px); }
+    .gauge-out { font-family: var(--font-mono); font-size: 13.5px; color: var(--ink-n-soft); text-align: right; font-variant-numeric: tabular-nums; }
+    .gauge-out b { color: var(--ink-n); }
+    .gauge-out.bad b { color: var(--rose); }
+    .gauge-cap { display: grid; grid-template-columns: 110px 1fr 210px; gap: 18px; }
+    .gauge-cap span { grid-column: 2; text-align: right; font-family: var(--font-mono); font-size: 11.5px; color: var(--rose); }
+
+    /* ---------- S17 sepolia ---------- */
+    .sep-grid { display: grid; grid-template-columns: 680px 1fr; gap: 38px; margin-top: 22px; flex: 1; min-height: 0; align-items: start; }
+    .tx-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .tx-table th { text-align: left; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; font-weight: 700; color: var(--ink-n-mute); padding: 0 0 8px; border-bottom: 1px solid var(--line-n); }
+    .tx-table th:last-child, .tx-table td:last-child { text-align: right; }
+    .tx-table td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line-n-soft); font-size: 14.5px; color: var(--ink-n-soft); }
+    .tx-table td:first-child { font-family: var(--font-mono); font-size: 13.5px; color: var(--ink-n); font-weight: 600; white-space: nowrap; }
+    .tx-table td.num { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; }
+    .tx-table tr.sum td { border-bottom: 0; padding-top: 12px; font-weight: 800; color: var(--ink-n); font-family: var(--font-mono); }
+
+    /* ---------- S18 failed tender ---------- */
+    .fail-flow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 22px; margin-top: 30px; }
+    .fail-step { border: 1px solid var(--line-n); border-radius: 12px; background: var(--night-2); padding: 24px 24px; }
+    .fail-step .no { font-family: var(--font-mono); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--rose); }
+    .fail-step h3 { margin: 9px 0 9px; font-size: 19.5px; font-weight: 800; }
+    .fail-step p { margin: 0; font-size: 15px; line-height: 1.62; color: var(--ink-n-soft); }
+    .bit-line { margin-top: 26px; padding: 18px 22px; display: flex; align-items: center; gap: 14px; border: 1px solid rgba(239,118,132,0.35); border-radius: 12px; background: rgba(239,118,132,0.06); }
+    .bit-line .bar { width: 40px; height: 3px; background: var(--rose); border-radius: 2px; flex: none; }
+    .bit-line p { margin: 0; font-size: 18px; font-weight: 700; color: var(--ink-n); }
+
+    /* ---------- S19 demo ---------- */
+    .demo-rows { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; flex: 1; min-height: 0; }
+    .demo-top { display: grid; grid-template-columns: 440px 1fr; gap: 14px; min-height: 0; }
+    .shot { position: relative; display: flex; flex-direction: column; min-height: 0; }
+    .shot .frame { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line-n); border-radius: 12px; overflow: hidden; background: #080E1B; }
+    .shot img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .shot .cap { margin-top: 7px; font-size: 12.5px; line-height: 1.45; color: var(--ink-n-mute); }
+    .shot .cap b { color: var(--ink-n-soft); }
+    .shot.h-top { height: 236px; }
+    .shot.h-strip { height: 172px; }
+
+    /* ---------- S20 compare ---------- */
+    .cmp { width: 100%; border-collapse: collapse; margin-top: 24px; }
+    .cmp th { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.08em; font-weight: 700; color: var(--ink-p-mute); text-align: left; padding: 0 14px 10px 0; border-bottom: 1.5px solid var(--line-p); }
+    .cmp td { padding: 14px 14px 14px 0; border-bottom: 1px solid var(--line-p-soft); font-size: 15px; color: var(--ink-p-soft); vertical-align: middle; }
+    .cmp td:first-child { font-weight: 800; color: var(--ink-p); }
+    .cmp td:first-child small { display: block; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; color: var(--ink-p-mute); margin-top: 2px; letter-spacing: 0.04em; }
+    .cmp .y { color: var(--mint-deep); font-weight: 800; }
+    .cmp .n { color: var(--rose-deep); font-weight: 700; }
+    .cmp .p { color: var(--ink-p-mute); }
+    .cmp tr.ours td { background: rgba(240, 180, 78, 0.10); border-bottom: 1px solid rgba(201,141,37,0.35); }
+    .cmp tr.ours td:first-child { border-radius: 8px 0 0 8px; padding-left: 12px; }
+    .cmp tr.ours td:last-child { border-radius: 0 8px 8px 0; }
+
+    /* ---------- S21 wrap ---------- */
+    .wrap2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 48px; margin-top: 24px; flex: 1; min-height: 0; align-content: start; }
+    .wrap2 h3 { margin: 0 0 4px; font-size: 14px; font-family: var(--font-mono); letter-spacing: 0.12em; font-weight: 700; color: var(--ink-p-mute); }
+    .clist { list-style: none; margin: 10px 0 0; padding: 0; }
+    .clist li { display: grid; grid-template-columns: 42px 1fr; gap: 12px; padding: 11.5px 0; border-top: 1px solid var(--line-p-soft); font-size: 15px; line-height: 1.5; color: var(--ink-p-soft); }
+    .clist li:first-child { border-top: 0; }
+    .clist .cno { font-family: var(--font-mono); font-weight: 800; color: var(--amber-deep); font-size: 14px; padding-top: 1px; }
+    .clist b { color: var(--ink-p); font-weight: 800; }
+    .llist { list-style: none; margin: 10px 0 0; padding: 0; }
+    .llist li { position: relative; padding: 13px 0 13px 22px; border-top: 1px solid var(--line-p-soft); font-size: 15px; line-height: 1.55; color: var(--ink-p-soft); }
+    .llist li:first-child { border-top: 0; }
+    .llist li::before { content: ""; position: absolute; left: 2px; top: 21px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-p-mute); }
+
+    /* ---------- S22 closing ---------- */
+    .close-grid { display: grid; grid-template-columns: 1fr 520px; gap: 56px; flex: 1; min-height: 0; align-items: center; }
+    .close-title { margin: 22px 0 0; font-size: 50px; font-weight: 800; line-height: 1.24; letter-spacing: -0.02em; }
+    .close-sub { margin: 22px 0 0; font-size: 18px; line-height: 1.64; color: var(--ink-n-soft); max-width: 560px; }
+    .close-meta { margin-top: 32px; display: flex; flex-direction: column; gap: 8px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-n-mute); }
+    .close-meta b { color: var(--ink-n-soft); font-weight: 600; }
+
+    /* ---------- progress / nav ---------- */
+    .progress { position: fixed; top: 0; left: 0; z-index: 20; width: 0; height: 3px; background: var(--amber); transition: width 240ms ease; }
+    .edge { position: fixed; top: 0; bottom: 0; z-index: 5; width: 8%; cursor: pointer; }
+    .edge.left { left: 0; }
+    .edge.right { right: 0; }
+    .nav {
+      position: fixed; right: 14px; bottom: 14px; z-index: 30;
+      display: flex; align-items: center; min-width: 0; height: 48px; gap: 2px; padding: 5px 6px;
+      border: 1px solid var(--nav-border); border-radius: 18px;
+      background: var(--nav-surface); color: var(--nav-ink);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
+      backdrop-filter: blur(14px);
+    }
+    .nav button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--nav-accent); cursor: pointer; }
+    .nav button:hover { background: var(--nav-hover); }
+    .nav button:disabled { color: var(--nav-muted); opacity: 0.32; }
+    .nav button:focus-visible, .page-input:focus-visible { outline: 2px solid var(--nav-accent); outline-offset: 2px; }
+    .nav button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .count { display: grid; grid-template-columns: 32px 10px 26px; place-items: center; min-width: 76px; height: 36px; gap: 2px; color: var(--nav-muted); font-variant-numeric: tabular-nums; }
+    .page-input, .page-separator, .page-total { align-self: center; height: 32px; margin: 0; padding: 0; line-height: 1; }
+    .page-input { width: 32px; border: 0; border-radius: 8px; appearance: textfield; background: transparent; color: var(--nav-accent); font: 800 14px/32px var(--font-body); text-align: center; }
+    .page-input::-webkit-inner-spin-button, .page-input::-webkit-outer-spin-button { margin: 0; appearance: none; }
+    .page-input:hover, .page-input:focus { background: var(--nav-hover); }
+    .page-separator, .page-total { display: grid; place-items: center; width: 100%; font-size: 14px; font-weight: 800; }
+    .page-total { color: var(--nav-ink); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+    @media print {
+      html, body { overflow: visible; background: #ffffff; }
+      .stage-wrap { position: static; overflow: visible; }
+      .stage { position: relative; left: auto !important; top: auto !important; width: 1280px; height: auto; transform: none !important; }
+      .slide { position: relative; visibility: visible; width: 1280px; height: 720px; opacity: 1; transform: none; page-break-after: always; }
+      .nav, .edge, .progress { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress" id="progress"></div>
+  <div class="stage-wrap">
+    <main class="stage" id="stage" aria-live="polite">
+
+      <!-- 1. COVER -->
+      <section class="slide active" data-title="공개되는 것은 두 값뿐">
+        <div class="slide-media" aria-hidden="true">
+          <svg width="1280" height="720" viewBox="0 0 1280 720" style="position:absolute;inset:0">
+            <defs>
+              <radialGradient id="covglow" cx="78%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#1A2A4E"/>
+                <stop offset="100%" stop-color="#0B1322"/>
+              </radialGradient>
+            </defs>
+            <rect width="1280" height="720" fill="url(#covglow)"/>
+          </svg>
+        </div>
+        <div class="slide-content">
+          <div class="pad">
+            <div class="cover-grid">
+              <div class="cover-left">
+                <span class="kick">졸업작품 · ZAMA FHEVM 봉인입찰 조달 시스템</span>
+                <h1 class="cover-title">공개되는 것은<br><span class="two">두 값</span>뿐입니다</h1>
+                <p class="cover-sub">입찰가는 암호문인 채로 겨루고, 낙찰자와 낙찰가만 위원회가 복호화합니다. 낙찰 이후의 계약 이행과 정산까지 하나의 컨트랙트로 닫았습니다.</p>
+                <div class="cover-meta">
+                  <span class="chip"><span class="dot mint"></span>Sepolia 실증 완료</span>
+                  <span class="chip"><span class="dot violet"></span>패자 입찰가 영구 봉인</span>
+                  <span class="chip">2026</span>
+                </div>
+              </div>
+              <div class="ledger" role="img" aria-label="개찰 결과 원장: 낙찰가 800 gwei만 공개되고 나머지 입찰가는 봉인">
+                <div class="ledger-head">
+                  <span class="ledger-title">TENDER RESULT</span>
+                  <span class="m">Sepolia · 0x6f22…0d70</span>
+                </div>
+                <div class="ledger-row">
+                  <div class="ledger-ava" style="border-color:rgba(240,180,78,0.5);color:var(--amber)">A</div>
+                  <div class="ledger-addr">입찰자 A<small>제안서 해시·CID만 온체인</small></div>
+                  <div class="ledger-price"><span class="win">800 <small>gwei</small></span><span class="tag">낙찰 — 공개</span></div>
+                </div>
+                <div class="ledger-row">
+                  <div class="ledger-ava">B</div>
+                  <div class="ledger-addr">입찰자 B<small>제안서 해시·CID만 온체인</small></div>
+                  <div class="ledger-price"><span class="redact" style="width:118px"></span><span class="sealed-tag">영구 봉인</span></div>
+                </div>
+                <div class="ledger-row">
+                  <div class="ledger-ava">C</div>
+                  <div class="ledger-addr">입찰자 C<small>제안서 해시·CID만 온체인</small></div>
+                  <div class="ledger-price"><span class="redact" style="width:118px"></span><span class="sealed-tag">영구 봉인</span></div>
+                </div>
+                <div class="ledger-note">개찰이 끝난 뒤에도 체인 어디에도 패자의 가격은 없다 — 무효 입찰이 있었는지조차 남지 않는다.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. PROBLEM -->
+      <section class="slide" data-title="봉인입찰의 봉인은 개찰에서 풀린다">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick rose">문제 — 조달 입찰의 정보 노출</span>
+            <div class="leak-grid">
+              <h2 class="leak-big">봉인입찰의 봉인은<br>개찰과 함께<br>풀려 버립니다</h2>
+              <div class="leak-list">
+                <div class="leak-item">
+                  <span class="leak-no">1</span>
+                  <div>
+                    <h3>개찰 후 전량 공개</h3>
+                    <p>관행상 모든 입찰가가 공표됩니다. 공개된 가격 분포는 다음 입찰에서 담합의 기준 좌표가 됩니다.</p>
+                  </div>
+                </div>
+                <div class="leak-item">
+                  <span class="leak-no">2</span>
+                  <div>
+                    <h3>commit-reveal의 잠수</h3>
+                    <p>해시 커밋 방식은 패자가 공개에 협조해야 성립합니다. 지면 안 열고 잠수하는 쪽이 이득이고, 열면 결국 전부 드러납니다.</p>
+                  </div>
+                </div>
+                <div class="leak-item">
+                  <span class="leak-no">3</span>
+                  <div>
+                    <h3>퍼블릭 체인의 평문 노출</h3>
+                    <p>온체인에 평문으로 올리면 멤풀에서 먼저 읽힙니다. 마감 직전 상대 가격을 보고 조금 낮춰 내는 추격 입찰이 구조적으로 가능합니다.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="foot"><span>가격이 남는 한 다음 담합의 좌표가 된다 — 목표는 <strong>가격을 애초에 남기지 않는 것</strong></span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. LINEAGE -->
+      <section class="slide" data-title="기존 접근이 무너지는 지점">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick rose">선행 기법 — 각자 다른 지점에서 무너진다</span>
+            <h2 class="t">가격을 숨기는 기법은 많지만,<br>항상 새로운 신뢰 요구가 남았습니다</h2>
+            <div class="lineage grow">
+              <div class="lin-row">
+                <div class="lin-name">commit-reveal<small>해시 커밋</small></div>
+                <div class="lin-how">마감 전 해시만 제출, 개찰 때 각자 원문 공개</div>
+                <div class="lin-fail">패자의 잠수 — 공개 협조를 강제 못 함</div>
+              </div>
+              <div class="lin-row">
+                <div class="lin-name">경매인 복호화 + ZK<small>SBRAC 계열</small></div>
+                <div class="lin-how">경매인이 복호화하고 정당성만 증명</div>
+                <div class="lin-fail">단일 신뢰점 — 경매인이 전부 본다</div>
+              </div>
+              <div class="lin-row">
+                <div class="lin-name">MPC 개찰<small>CBT 2020 조달</small></div>
+                <div class="lin-how">입찰자들이 함께 다자간 계산으로 개찰</div>
+                <div class="lin-fail">전원 온라인 요구 + 담합 취약</div>
+              </div>
+              <div class="lin-row">
+                <div class="lin-name">TEE<small>Trustee · SGX</small></div>
+                <div class="lin-how">하드웨어 격리 환경 안에서 개찰</div>
+                <div class="lin-fail">하드웨어 벤더 신뢰 + 사이드채널 이력</div>
+              </div>
+              <div class="lin-row ours">
+                <div class="lin-name">fhEVM 위원회<small>본 연구의 기반</small></div>
+                <div class="lin-how">암호문인 채 온체인 연산, 복호화 권한은 임계값 위원회에 분산</div>
+                <div class="lin-fail">단일 신뢰점 없음 — 단, 전부 개찰까지만 다룬다</div>
+              </div>
+            </div>
+            <div class="foot"><span>가장 성숙한 FHE 경매(Zama 더치 경매, 11,000+ 입찰 프로덕션)조차 <strong>개찰이 프로토콜의 끝</strong>이었습니다</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. STATEMENT -->
+      <section class="slide" data-title="개찰은 끝이 아니라 시작">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <div class="stmt">
+              <span class="kick">제안</span>
+              <h2>조달에서 개찰은 끝이 아니라<br>계약의 <span style="color:var(--amber)">시작</span>입니다</h2>
+              <p class="after">그래서 보증금 → 계약 → 제안서 키 전달 → 인도·검수 → 정산·몰수·유찰까지, 개찰 이후의 전 구간을 같은 컨트랙트의 신뢰 모델 안으로 넣었습니다. 가격 기밀화 자체가 아니라 <strong>조달 라이프사이클의 통합</strong>이 이 연구의 기여입니다.</p>
+              <div class="claimline">
+                <span class="bar"></span>
+                <p>FHE 봉인입찰을 조달 라이프사이클 전 구간으로 확장한 첫 설계와 구현</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. BOUNDARY -->
+      <section class="slide paper" data-title="공개와 비공개의 경계">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick violet">설계 원칙 — 데이터가 사는 층</span>
+            <h2 class="t">무엇을 숨기고 무엇을 공개하는지, 경계부터 확정했습니다</h2>
+            <div class="bound grow">
+              <div class="bound-row violet">
+                <div class="bound-tier">FHE 암호문<small>ENCRYPTED · ON-CHAIN</small></div>
+                <div class="bound-items">입찰 가격 · 유효 플래그 · 개찰 중간값(잠정 최저가와 잠정 승자)</div>
+                <div class="bound-note"><b>개찰까지 비공개,</b> 패자의 것은 영원히 비공개</div>
+              </div>
+              <div class="bound-row inkline">
+                <div class="bound-tier">평문 온체인<small>PUBLIC · ON-CHAIN</small></div>
+                <div class="bound-items">입찰자 주소 · 제안서 해시와 CID · 보증금 납부 사실 · <strong>최종 낙찰자와 낙찰가</strong></div>
+                <div class="bound-note">가격 정보는 <b>낙찰가 하나</b>만 이 층으로 내려온다</div>
+              </div>
+              <div class="bound-row mute">
+                <div class="bound-tier">오프체인<small>OFF-CHAIN</small></div>
+                <div class="bound-items">제안서 PDF 원문(AES-256-GCM 암호화 후 IPFS 저장) · 실물 인도 · 검수 판단</div>
+                <div class="bound-note">체인에는 <b>해시와 CID</b>만 — 패자 제안서도 영구 미공개</div>
+              </div>
+            </div>
+            <div class="foot"><span>docs/spec.md §3 — 이 경계표가 이후 모든 설계 결정의 판단 기준</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. FHEVM BACKGROUND -->
+      <section class="slide" data-title="fhEVM: 암호문인 채 연산하는 EVM">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick violet">배경 — Zama fhEVM</span>
+            <h2 class="t">암호문인 채로 연산하고,<br>복호화 권한은 위원회에 나눠 맡깁니다</h2>
+            <div class="grow" style="display:flex;align-items:center">
+              <svg class="diagram" viewBox="0 0 1144 268" role="img" aria-label="fhEVM 파이프라인: 클라이언트 암호화, 코프로세서 검증, 온체인 암호문 연산, KMS 임계값 복호화">
+                <defs>
+                  <marker id="ah6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0 0 L10 5 L0 10 z" fill="#A8B4CC"/>
+                  </marker>
+                </defs>
+                <text class="dg-m" x="2" y="16">PLAINTEXT NEVER LEAVES THE CLIENT</text>
+                <g>
+                  <rect class="dg-node" x="0" y="44" width="240" height="120" rx="12"/>
+                  <text class="dg-name" x="24" y="86">① 클라이언트 암호화</text>
+                  <text class="dg-sub" x="24" y="114">가격을 로컬에서 암호화하고</text>
+                  <text class="dg-sub" x="24" y="134">입력 증명(ZKPoK)을 생성</text>
+                </g>
+                <line class="dg-edge" x1="240" y1="104" x2="298" y2="104" marker-end="url(#ah6)"/>
+                <g>
+                  <rect class="dg-node" x="300" y="44" width="250" height="120" rx="12"/>
+                  <text class="dg-name" x="324" y="86">② 코프로세서 검증</text>
+                  <text class="dg-sub" x="324" y="114">ZKPoK를 오프체인에서 검증하고</text>
+                  <text class="dg-sub" x="324" y="134">attestation 서명을 발급</text>
+                </g>
+                <line class="dg-edge" x1="550" y1="104" x2="608" y2="104" marker-end="url(#ah6)"/>
+                <g>
+                  <rect class="dg-node" x="610" y="44" width="250" height="120" rx="12"/>
+                  <text class="dg-name" x="634" y="86">③ 온체인 암호문 연산</text>
+                  <text class="dg-sub" x="634" y="114">컨트랙트는 핸들만 다루고</text>
+                  <text class="dg-sub" x="634" y="134">비교·선택을 암호문으로 수행</text>
+                </g>
+                <line class="dg-edge" x1="860" y1="104" x2="918" y2="104" marker-end="url(#ah6)"/>
+                <g>
+                  <rect class="dg-node" x="920" y="44" width="224" height="120" rx="12" style="stroke:rgba(240,180,78,0.55)"/>
+                  <text class="dg-name" x="944" y="86">④ KMS 복호화</text>
+                  <text class="dg-sub" x="944" y="114">공개 마킹된 핸들만</text>
+                  <text class="dg-sub" x="944" y="134">임계값 MPC로 복호화</text>
+                </g>
+                <text class="dg-m" x="920" y="196">13-NODE MPC · THRESHOLD 7/13</text>
+              </svg>
+            </div>
+            <div class="pipe-note">
+              <span class="bar"></span>
+              <p>복호화 키는 어느 한 곳에도 통째로 존재하지 않는다 — 13노드 위원회, 온체인 검증 임계값 7/13</p>
+            </div>
+            <div class="foot"><span>@fhevm/solidity 0.11.1 · 임계값은 Sepolia KMSVerifier 컨트랙트에서 직접 확인한 실측값</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. ARCHITECTURE -->
+      <section class="slide" data-title="시스템 아키텍처">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick mint">시스템 구성</span>
+            <h2 class="t">단일 컨트랙트와 표준 Zama 스택 — 커스텀 회로가 없습니다</h2>
+            <div class="grow" style="display:flex;align-items:center">
+              <svg class="diagram" viewBox="0 0 1144 452" role="img" aria-label="시스템 아키텍처: 참여자, 웹 대시보드, SealedProcurement 컨트랙트, IPFS, Zama 스택(릴레이어·코프로세서·KMS)">
+                <defs>
+                  <marker id="ah7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0 0 L10 5 L0 10 z" fill="#A8B4CC"/>
+                  </marker>
+                  <marker id="ah7m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0 0 L10 5 L0 10 z" fill="#6B7A99"/>
+                  </marker>
+                </defs>
+                <rect class="dg-boundary" x="404" y="24" width="316" height="392" rx="14" stroke="rgba(95,212,168,0.5)"/>
+                <text class="dg-m" x="424" y="52" style="fill:var(--mint)">ETHEREUM · SEPOLIA</text>
+                <rect class="dg-boundary" x="768" y="24" width="376" height="392" rx="14" stroke="rgba(143,151,245,0.5)"/>
+                <text class="dg-m" x="788" y="52" style="fill:var(--violet)">ZAMA FHE 스택 · 오프체인</text>
+                <g>
+                  <rect class="dg-node" x="0" y="88" width="190" height="86" rx="12"/>
+                  <text class="dg-name" x="22" y="124">참여자</text>
+                  <text class="dg-sub" x="22" y="150">발주자 · 입찰자 · 중재자</text>
+                </g>
+                <g>
+                  <rect class="dg-node" x="0" y="232" width="190" height="86" rx="12"/>
+                  <text class="dg-name" x="22" y="268">웹 대시보드</text>
+                  <text class="dg-sub" x="22" y="294">React · AES · relayer SDK</text>
+                </g>
+                <line class="dg-edge" x1="95" y1="174" x2="95" y2="230" marker-end="url(#ah7)"/>
+                <g>
+                  <rect class="dg-node" x="432" y="88" width="260" height="112" rx="12" style="stroke:rgba(95,212,168,0.55)"/>
+                  <text class="dg-name" x="456" y="124">SealedProcurement</text>
+                  <text class="dg-sub" x="456" y="150">공고 1건 = 인스턴스 1개</text>
+                  <text class="dg-sub" x="456" y="170">에스크로 · 개찰 · 검수 · 정산</text>
+                </g>
+                <g>
+                  <rect class="dg-node" x="432" y="276" width="260" height="106" rx="12"/>
+                  <text class="dg-name" x="456" y="312">fhEVM 호스트</text>
+                  <text class="dg-sub" x="456" y="338">ACL · InputVerifier</text>
+                  <text class="dg-sub" x="456" y="358">KMSVerifier</text>
+                </g>
+                <line class="dg-edge" x1="562" y1="200" x2="562" y2="274" marker-end="url(#ah7)"/>
+                <text class="dg-elabel" x="576" y="244">FHE ops</text>
+                <g>
+                  <rect class="dg-node" x="832" y="88" width="160" height="88" rx="12"/>
+                  <text class="dg-name" x="854" y="124">코프로세서</text>
+                  <text class="dg-sub" x="854" y="150">ZKPoK 검증·연산</text>
+                </g>
+                <g>
+                  <rect class="dg-node" x="786" y="276" width="140" height="88" rx="12"/>
+                  <text class="dg-name" x="808" y="312">릴레이어</text>
+                  <text class="dg-sub" x="808" y="338">입력·복호 중계</text>
+                </g>
+                <g>
+                  <rect class="dg-node" x="964" y="276" width="170" height="106" rx="12" style="stroke:rgba(240,180,78,0.55)"/>
+                  <text class="dg-name" x="988" y="312">임계값 KMS</text>
+                  <text class="dg-sub" x="988" y="338">13노드 MPC 복호화</text>
+                  <text class="dg-sub" x="988" y="358">온체인 검증 7/13</text>
+                </g>
+                <line class="dg-edge" x1="866" y1="274" x2="866" y2="178" marker-end="url(#ah7)"/>
+                <line class="dg-edge dash" x1="950" y1="176" x2="1024" y2="274" marker-end="url(#ah7m)"/>
+                <line class="dg-edge dash" x1="962" y1="320" x2="930" y2="320" marker-end="url(#ah7m)"/>
+                <g>
+                  <rect class="dg-node" x="228" y="330" width="150" height="80" rx="12"/>
+                  <text class="dg-name" x="250" y="364">IPFS</text>
+                  <text class="dg-sub" x="250" y="390">암호화 제안서</text>
+                </g>
+                <line class="dg-edge dash" x1="190" y1="302" x2="248" y2="332" marker-end="url(#ah7m)"/>
+                <line class="dg-edge accent" x1="190" y1="132" x2="430" y2="132" marker-end="url(#ah7)"/>
+                <text class="dg-elabel" x="212" y="120" style="fill:var(--amber)">입찰 tx · 암호문 + attestation</text>
+                <line class="dg-edge dash" x1="95" y1="318" x2="95" y2="430"/>
+                <line class="dg-edge dash" x1="95" y1="430" x2="856" y2="430"/>
+                <line class="dg-edge dash" x1="856" y1="430" x2="856" y2="366" marker-end="url(#ah7m)"/>
+                <text class="dg-elabel" x="150" y="421">encrypt 입력 · publicDecrypt</text>
+              </svg>
+            </div>
+            <div class="foot"><span>실선 = 온체인 트랜잭션 · 점선 = 오프체인 호출 — 상세 as-built 다이어그램은 리포 docs/diagrams/ 참조</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. LIFECYCLE -->
+      <section class="slide" data-title="라이프사이클: 실패 경로까지 온체인">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick mint">프로토콜 — 상태 머신</span>
+            <h2 class="t">일곱 단계와 세 갈래 실패 경로가 전부 온체인입니다</h2>
+            <div class="grow" style="display:flex;align-items:center">
+              <svg class="diagram" viewBox="0 0 1144 366" role="img" aria-label="라이프사이클 상태 머신: 공고, 입찰, 개찰, 공개, 계약, 검수, 정산과 실패 경로 세 가지">
+                <defs>
+                  <marker id="ah8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0 0 L10 5 L0 10 z" fill="#A8B4CC"/>
+                  </marker>
+                  <marker id="ah8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0 0 L10 5 L0 10 z" fill="#EF7684"/>
+                  </marker>
+                </defs>
+                <g>
+                  <rect class="dg-node" x="0" y="54" width="140" height="88" rx="12"/>
+                  <text class="dg-name" x="20" y="90">공고</text>
+                  <text class="dg-sub" x="20" y="116">대금 전액 예치</text>
+                  <rect class="dg-node" x="168" y="54" width="140" height="88" rx="12" style="stroke:rgba(143,151,245,0.55)"/>
+                  <text class="dg-name" x="188" y="90">입찰</text>
+                  <text class="dg-sub" x="188" y="116">암호문 + 보증금</text>
+                  <rect class="dg-node" x="336" y="54" width="140" height="88" rx="12" style="stroke:rgba(143,151,245,0.55)"/>
+                  <text class="dg-name" x="356" y="90">개찰</text>
+                  <text class="dg-sub" x="356" y="116">암호문 최솟값</text>
+                  <rect class="dg-node" x="504" y="54" width="140" height="88" rx="12" style="stroke:rgba(240,180,78,0.55)"/>
+                  <text class="dg-name" x="524" y="90">공개</text>
+                  <text class="dg-sub" x="524" y="116">두 값 복호화</text>
+                  <rect class="dg-node" x="672" y="54" width="140" height="88" rx="12"/>
+                  <text class="dg-name" x="692" y="90">계약</text>
+                  <text class="dg-sub" x="692" y="116">이행보증금 + 키</text>
+                  <rect class="dg-node" x="840" y="54" width="140" height="88" rx="12"/>
+                  <text class="dg-name" x="860" y="90">검수</text>
+                  <text class="dg-sub" x="860" y="116">2-of-3 서명</text>
+                  <rect class="dg-node" x="1008" y="54" width="136" height="88" rx="12" style="stroke:rgba(95,212,168,0.55)"/>
+                  <text class="dg-name" x="1028" y="90">정산</text>
+                  <text class="dg-sub" x="1028" y="116">대금 · 보증금</text>
+                </g>
+                <g>
+                  <line class="dg-edge" x1="140" y1="98" x2="166" y2="98" marker-end="url(#ah8)"/>
+                  <line class="dg-edge" x1="308" y1="98" x2="334" y2="98" marker-end="url(#ah8)"/>
+                  <line class="dg-edge" x1="476" y1="98" x2="502" y2="98" marker-end="url(#ah8)"/>
+                  <line class="dg-edge" x1="644" y1="98" x2="670" y2="98" marker-end="url(#ah8)"/>
+                  <line class="dg-edge" x1="812" y1="98" x2="838" y2="98" marker-end="url(#ah8)"/>
+                  <line class="dg-edge" x1="980" y1="98" x2="1006" y2="98" marker-end="url(#ah8)"/>
+                </g>
+                <g>
+                  <line class="dg-edge dash" x1="574" y1="142" x2="574" y2="216" marker-end="url(#ah8r)" style="stroke:var(--rose)"/>
+                  <rect x="470" y="220" width="208" height="84" rx="12" fill="rgba(239,118,132,0.08)" stroke="rgba(239,118,132,0.5)" stroke-width="1.2"/>
+                  <text class="dg-name" x="492" y="254" style="font-size:15.5px">공개 타임아웃</text>
+                  <text class="dg-sub" x="492" y="280">유찰 — 전원 환불</text>
+                  <line class="dg-edge dash" x1="742" y1="142" x2="742" y2="216" marker-end="url(#ah8r)" style="stroke:var(--rose)"/>
+                  <rect x="694" y="220" width="208" height="84" rx="12" fill="rgba(239,118,132,0.08)" stroke="rgba(239,118,132,0.5)" stroke-width="1.2"/>
+                  <text class="dg-name" x="716" y="254" style="font-size:15.5px">계약 윈도 초과</text>
+                  <text class="dg-sub" x="716" y="280">입찰보증금 몰수</text>
+                  <line class="dg-edge dash" x1="948" y1="142" x2="948" y2="216" marker-end="url(#ah8r)" style="stroke:var(--rose)"/>
+                  <rect x="918" y="220" width="226" height="84" rx="12" fill="rgba(239,118,132,0.08)" stroke="rgba(239,118,132,0.5)" stroke-width="1.2"/>
+                  <text class="dg-name" x="940" y="254" style="font-size:15.5px">거부 2표 · 기한 도과</text>
+                  <text class="dg-sub" x="940" y="280">이행보증금 몰수</text>
+                </g>
+                <text class="dg-m" x="0" y="348">각 기한은 직전 단계 완료 시각 기준의 상대 윈도 (ADR-017) — 지연이 다음 단계의 시간을 잠식하지 못한다</text>
+              </svg>
+            </div>
+            <div class="foot"><span>어느 경로로 끝나든 에스크로는 0으로 수렴 — 무작위 시나리오 불변식 테스트로 고정</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. SUBMIT -->
+      <section class="slide" data-title="입찰 제출: 세 가지가 한 번에">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick violet">단계 1 — 입찰 제출</span>
+            <h2 class="t">제출 순간부터 가격은 어디에도<br>평문으로 존재하지 않습니다</h2>
+            <div class="sub3 grow">
+              <div class="sub-col">
+                <span class="what">PRICE</span>
+                <h3>가격 — FHE 암호문</h3>
+                <p>클라이언트가 relayer SDK로 암호화하고 입력 증명을 붙입니다. 온체인은 코프로세서의 attestation 서명만 검증합니다.</p>
+                <span class="fact">ZKPoK 생성 <b>9.2~9.6초</b>/입력 · Sepolia 실측</span>
+              </div>
+              <div class="sub-col c2">
+                <span class="what">PROPOSAL</span>
+                <h3>제안서 — AES + IPFS</h3>
+                <p>PDF는 AES-256-GCM으로 잠근 뒤 IPFS에 올리고, 체인에는 keccak256 해시와 CID만 남깁니다. 복호화 키는 낙찰자만 발주자에게 전달합니다.</p>
+                <span class="fact">패자 제안서 <b>영구 미공개</b> · ADR-003 · 016</span>
+              </div>
+              <div class="sub-col c3">
+                <span class="what">DEPOSIT</span>
+                <h3>보증금 — 전원 동일 고정액</h3>
+                <p>예치금이 가격에 비례하면 예치액 자체가 입찰가의 힌트가 됩니다. 그래서 전원이 같은 금액을 냅니다.</p>
+                <span class="fact">예치액 = 가격 힌트 차단 · <b>ADR-004</b></span>
+              </div>
+            </div>
+            <div class="foot"><span>제출 시 유효성도 암호문으로 계산 — <span class="m">FHE.le(price, maxBudget)</span> 결과는 ebool 플래그로만 보관</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. FINALIZE -->
+      <section class="slide" data-title="개찰: 복호화 없이 최저가 탐색">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick violet">단계 2 — 개찰</span>
+            <h2 class="t">복호화 없이 최저가를 찾습니다 — 무효 여부조차 비공개</h2>
+            <div class="code-grid">
+              <pre class="code" aria-label="개찰 핵심 코드"><span class="cm">// 제출 시: 유효성을 암호문 플래그로</span>
+ebool ok = <span class="fn">FHE.le</span>(price, maxBudget);
+<span class="kw">if</span> (floorPrice &gt; 0)
+    ok = <span class="fn">FHE.and</span>(ok, <span class="fn">FHE.ge</span>(price, floorPrice));
+
+<span class="cm">// 개찰: 암호문 running minimum</span>
+ebool better = <span class="fn">FHE.and</span>(valid[i],
+               <span class="fn">FHE.lt</span>(price[i], best));
+best    = <span class="fn">FHE.select</span>(better, price[i], best);
+bestIdx = <span class="fn">FHE.select</span>(better, idx[i], bestIdx);</pre>
+              <div class="code-notes">
+                <div class="code-note">
+                  <h3>허수 입찰의 조용한 배제</h3>
+                  <p>예산 초과·하한 미달 입찰은 유효 플래그가 거짓이 되어 비교에서 자연히 밀려납니다. 어느 입찰이 무효였는지는 아무도 모릅니다.</p>
+                </div>
+                <div class="code-note">
+                  <h3>동률은 규칙 없이 해결</h3>
+                  <p>strict한 <span class="m">FHE.lt</span> 비교라 같은 가격이면 먼저 제출한 쪽이 이깁니다. 별도 타이브레이커 없이 결정적입니다.</p>
+                </div>
+                <div class="code-note">
+                  <h3>중간값도 끝까지 암호문</h3>
+                  <p>잠정 최저가와 잠정 승자 인덱스도 암호문인 채 갱신됩니다. 개찰 트랜잭션을 지켜봐도 얻을 수 있는 정보가 없습니다.</p>
+                </div>
+              </div>
+            </div>
+            <div class="foot"><span>contracts/SealedProcurement.sol — O(n) 루프, 승자는 euint32 인덱스로 추적 (ADR-007)</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 11. REVEAL -->
+      <section class="slide" data-title="공개: 오라클 없는 검증 가능 공개">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick">단계 3 — 공개 (셀프 릴레잉)</span>
+            <h2 class="t">오라클 콜백 없이 누구나 공개를 완성하고, 체인이 검증합니다</h2>
+            <div class="grow" style="display:flex;align-items:center">
+              <svg class="diagram" viewBox="0 0 1144 250" role="img" aria-label="셀프 릴레잉 공개 3단계: 공개 마킹, 오프체인 복호화, 온체인 검증">
+                <defs>
+                  <marker id="ah11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0 0 L10 5 L0 10 z" fill="#A8B4CC"/>
+                  </marker>
+                </defs>
+                <g>
+                  <rect class="dg-node" x="0" y="20" width="340" height="150" rx="12"/>
+                  <text class="dg-m" x="24" y="52" style="fill:var(--violet)">① ON-CHAIN · 개찰 마감 시</text>
+                  <text class="dg-name" x="24" y="82">두 핸들만 공개 마킹</text>
+                  <text class="dg-sub" x="24" y="110">makePubliclyDecryptable(best, bestIdx)</text>
+                  <text class="dg-sub" x="24" y="132">비가역 — 다른 핸들에는 절대 호출 금지</text>
+                </g>
+                <line class="dg-edge" x1="340" y1="95" x2="398" y2="95" marker-end="url(#ah11)"/>
+                <g>
+                  <rect class="dg-node" x="400" y="20" width="340" height="150" rx="12"/>
+                  <text class="dg-m" x="424" y="52" style="fill:var(--mint)">② OFF-CHAIN · 누구나</text>
+                  <text class="dg-name" x="424" y="82">KMS 복호화 + 증명 수신</text>
+                  <text class="dg-sub" x="424" y="110">릴레이어 publicDecrypt 호출 —</text>
+                  <text class="dg-sub" x="424" y="132">평문 두 값과 KMS 서명 증명 획득</text>
+                </g>
+                <line class="dg-edge" x1="740" y1="95" x2="798" y2="95" marker-end="url(#ah11)"/>
+                <g>
+                  <rect class="dg-node" x="800" y="20" width="344" height="150" rx="12" style="stroke:rgba(240,180,78,0.55)"/>
+                  <text class="dg-m" x="824" y="52" style="fill:var(--amber)">③ ON-CHAIN · 누구나</text>
+                  <text class="dg-name" x="824" y="82">reveal — 서명 검증 후 확정</text>
+                  <text class="dg-sub" x="824" y="110">FHE.checkSignatures로 위조 차단,</text>
+                  <text class="dg-sub" x="824" y="132">one-shot 플래그로 재생 방지</text>
+                </g>
+                <text class="dg-m" x="0" y="224">권한 있는 호출자가 없다 — 릴레이가 멈춰도 누구든 이어받아 공개를 끝낼 수 있고, 위조 제출은 서명 검증에서 revert</text>
+              </svg>
+            </div>
+            <div class="tiles c3">
+              <div class="tile"><div class="lab">KMS 복호화 지연 (Sepolia 실측)</div><div class="val">5.6<small>초</small> / 3.6<small>초</small></div><div class="sub">정상 낙찰 / 유찰 경로 — 첫 폴링에 성공</div></div>
+              <div class="tile"><div class="lab">개찰 확정 → 낙찰 공개 총 소요</div><div class="val">~12<small>초</small></div><div class="sub">finalize tx 확정부터 reveal tx 확정까지</div></div>
+              <div class="tile"><div class="lab">공개가 멈추면</div><div class="val">abortReveal</div><div class="sub">타임아웃 후 누구나 호출 — 유찰·전원 환불, 자금 잠김 없음</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 12. ESCROW -->
+      <section class="slide paper" data-title="이행 에스크로: 낙찰 이후의 설계">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick">본론 — 개찰 이후 구간</span>
+            <h2 class="t">낙찰 뒤의 신뢰 공백을 예치와 검수로 메웁니다</h2>
+            <div class="rule4 grow">
+              <div class="rule">
+                <div class="ic a">₩</div>
+                <div>
+                  <h3>발주자가 먼저 전액 예치<span class="adr">ADR-013</span></h3>
+                  <p>공고 시점에 예산 전액을 컨트랙트에 넣습니다. 낙찰이 확정되면 차액은 즉시 환급 — 낙찰자는 발주자의 지불 능력을 믿을 필요가 없습니다.</p>
+                </div>
+              </div>
+              <div class="rule">
+                <div class="ic b">≥</div>
+                <div>
+                  <h3>이행보증금에 하한<span class="adr">ADR-012 · 018</span></h3>
+                  <p>낙찰가 × 요율로 계산하되 입찰보증금 아래로는 내려가지 않습니다. 계약해 놓고 포기하는 쪽이 더 싸지는 역전을 차단합니다.</p>
+                </div>
+              </div>
+              <div class="rule">
+                <div class="ic c">⅔</div>
+                <div>
+                  <h3>검수는 2-of-3 다중서명<span class="adr">ADR-005 · 015</span></h3>
+                  <p>발주자·낙찰자·중재자 중 2표로 통과, 거부 2표면 조기 몰수. 기한 안에서 표 번복도 허용해 단독 거부권을 없앴습니다.</p>
+                </div>
+              </div>
+              <div class="rule">
+                <div class="ic d">↩</div>
+                <div>
+                  <h3>환불은 전부 pull 패턴</h3>
+                  <p>컨트랙트가 송금을 밀어주지 않고 각자 찾아갑니다. 수신 거부 계약이 끼어도 다른 참여자의 정산은 막히지 않습니다 — 테스트로 실증했습니다.</p>
+                </div>
+              </div>
+            </div>
+            <div class="foot"><span>제안서 복호화 키 전달은 오프체인 관례(이행보증금 예치와 동시 이행), 분쟁은 검수 거부로 흡수 — ADR-016</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 13. ATTACKS -->
+      <section class="slide paper" data-title="검수가 설계를 바꾼 두 번">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick rose">보안 — 다각도 검수에서 찾은 공격</span>
+            <h2 class="t">구현 후 검수에서 공격 경로 두 개를 찾아 설계를 고쳤습니다</h2>
+            <div class="atk grow">
+              <div class="atk-row">
+                <div class="atk-cell bad">
+                  <span class="lab">ATTACK ①</span>
+                  <h3>개찰 지연 그리핑</h3>
+                  <p>타임아웃 기준이 입찰 마감 시각이면, 누군가 개찰 호출만 미뤄 타임아웃을 넘기고 멀쩡한 입찰을 강제 유찰시킬 수 있었습니다.</p>
+                </div>
+                <div class="atk-arrow">→</div>
+                <div class="atk-cell good">
+                  <span class="lab">FIX · ADR-017</span>
+                  <h3>타임아웃 앵커를 개찰 시각으로</h3>
+                  <p>모든 기한을 직전 단계 완료 시각 기준의 상대 윈도로 재구조화했습니다. 지연시켜도 얻는 것이 없어집니다.</p>
+                </div>
+              </div>
+              <div class="atk-row">
+                <div class="atk-cell bad">
+                  <span class="lab">ATTACK ②</span>
+                  <h3>페널티 역전</h3>
+                  <p>낙찰가가 아주 낮으면 요율로 계산한 이행보증금이 입찰보증금보다 작아져, 계약한 뒤 포기하는 쪽이 오히려 싸지는 역전이 생겼습니다.</p>
+                </div>
+                <div class="atk-arrow">→</div>
+                <div class="atk-cell good">
+                  <span class="lab">FIX · ADR-018</span>
+                  <h3>이행보증금 하한 = 입찰보증금</h3>
+                  <p>max(낙찰가 × 요율, 입찰보증금)로 하한을 고정 — 어떤 낙찰가에서도 포기 비용의 순서가 유지됩니다.</p>
+                </div>
+              </div>
+            </div>
+            <div class="foot"><span>교훈: 셀프 릴레잉 공개 플로우의 타임아웃은 반드시 핸들 공개 시점을 앵커로 삼아야 한다 — 회귀 테스트로 고정</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 14. TRUST -->
+      <section class="slide paper" data-title="신뢰 모델과 알려진 한계">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick violet">위협 모델</span>
+            <h2 class="t">무엇을 얼마나 믿는지, 숫자로 명시합니다</h2>
+            <div class="grow" style="display:flex;flex-direction:column;justify-content:center">
+              <div class="trust-grid">
+                <div>
+                  <table class="trust-table">
+                    <tr><th>신뢰 대상</th><th>가정</th></tr>
+                    <tr><td>임계값 KMS</td><td>13노드 MPC — 온체인 검증 임계값 7/13, Sepolia KMSVerifier에서 실측 확인</td></tr>
+                    <tr><td>코프로세서</td><td>과반 정직 — 스테이킹·슬래싱으로 담보, 입력은 attestation 서명 검증</td></tr>
+                    <tr><td>게이트웨이</td><td>가용성만 의존 — 멈추면 지연될 뿐, 타임아웃 경로로 자금은 항상 회수</td></tr>
+                    <tr><td>공개 정보</td><td>참여 사실·주소·제안서 해시는 평문 — 조달 관행과 일치하는 의도된 공개</td></tr>
+                  </table>
+                </div>
+                <div class="lemma">
+                  <span class="lab">LEMMA — 패자 프라이버시</span>
+                  <p class="body">전원 무효 유찰을 제외한 어떤 실행 경로에서도, 패자의 입찰가에 대해 1비트 이상의 정보가 공개되지 않는다.</p>
+                  <p class="exc">유일한 예외: 전원이 예산을 초과해 유찰되면 "전원이 예산을 넘겼다"는 사실 1비트가 드러납니다. 이 예외를 숨기지 않고 정리로 명시한 것이 위협 모델의 기여이고, 뒤에서 실측으로 재현합니다.</p>
+                </div>
+              </div>
+              <div class="risk-strip">
+                <span class="lab">잔여 리스크 (threat-model.md 전수 기록)</span>
+                <span class="risk-chip"><span class="dot r"></span>전원 무효 유찰 1비트</span>
+                <span class="risk-chip"><span class="dot a"></span>KMS·게이트웨이 가용성</span>
+                <span class="risk-chip"><span class="dot a"></span>블록 타임스탬프 여유</span>
+                <span class="risk-chip"><span class="dot r"></span>참여 사실은 공개 (v1 범위)</span>
+              </div>
+            </div>
+            <div class="foot"><span>docs/threat-model.md §1·§2 — 수용한 리스크와 근거를 남김없이 기록</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 15. IMPLEMENTATION -->
+      <section class="slide paper" data-title="구현과 검증 수준">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick mint">구현</span>
+            <h2 class="t">설계 결정 하나하나가 ADR와 테스트로 고정돼 있습니다</h2>
+            <div class="tiles c4">
+              <div class="tile"><div class="lab">컨트랙트</div><div class="val">1<small>개</small></div><div class="sub">SealedProcurement.sol — 공고 하나가 인스턴스 하나</div></div>
+              <div class="tile"><div class="lab">테스트</div><div class="val">45<small>건 통과</small></div><div class="sub">엣지 케이스 8종 · 공격 실증 · 무작위 불변식 포함</div></div>
+              <div class="tile"><div class="lab">구문 커버리지</div><div class="val">100<small>%</small></div><div class="sub">82/82 · 브랜치 95/96 — 미커버 1개는 의도된 심층 방어</div></div>
+              <div class="tile"><div class="lab">설계 결정 기록</div><div class="val">ADR 19<small>건</small></div><div class="sub">기각 사유까지 문서화 — 어떤 결정이든 근거 추적 가능</div></div>
+            </div>
+            <div class="tiles c3">
+              <div class="tile"><div class="lab">불변식 (무작위 8라운드)</div><div class="val">에스크로 → 0</div><div class="sub">입찰 0~5건 × 종결 경로 5종 무작위 조합 전부에서 자금 보존</div></div>
+              <div class="tile"><div class="lab">공격 실증 테스트</div><div class="val">도용 거부</div><div class="sub">타인 inputProof 도용·타 컨트랙트 바인딩 암호문 → InvalidSigner revert</div></div>
+              <div class="tile"><div class="lab">도구</div><div class="val">CLI + 웹</div><div class="sub">라이프사이클 CLI 11개 명령 · React 대시보드 (발주자/입찰자)</div></div>
+            </div>
+            <div class="foot"><span>Hardhat + @fhevm/hardhat-plugin — 로컬 목과 Sepolia가 같은 코드 경로, 가격 단위는 uint64 gwei (ADR-019)</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 16. HCU -->
+      <section class="slide" data-title="스케일 한계를 실측으로 확정">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick violet">한계 실측 — FHE 연산 예산 (HCU)</span>
+            <h2 class="t">개찰은 트랜잭션당 22건이 한계 — 실측으로 확정하고<br>상한 20으로 대응했습니다</h2>
+            <div class="gauge-wrap grow">
+              <div class="gauge-cap"><span>순차 깊이 한도 5,000,000 HCU</span></div>
+              <div class="gauge-row">
+                <span class="who">n = 5</span>
+                <div class="gauge-bar"><div class="gauge-fill n5"></div></div>
+                <span class="gauge-out"><b>1,130,032</b> · 이론치 일치</span>
+              </div>
+              <div class="gauge-row">
+                <span class="who">n = 22</span>
+                <div class="gauge-bar"><div class="gauge-fill ok22"></div></div>
+                <span class="gauge-out"><b>4,972,032</b> · 성공</span>
+              </div>
+              <div class="gauge-row">
+                <span class="who">n = 23</span>
+                <div class="gauge-bar"><div class="gauge-fill over"></div></div>
+                <span class="gauge-out bad"><b>revert</b> · 한도 초과</span>
+              </div>
+              <div class="tiles c3">
+                <div class="tile"><div class="lab">개찰 루프 1회당 순차 깊이</div><div class="val">+226<small>k HCU</small></div><div class="sub">lt → and → select 체인 — 병렬화되지 않는 구간</div></div>
+                <div class="tile"><div class="lab">지배 요인</div><div class="val">깊이 <small>≫</small> 총량</div><div class="sub">총량 한도(20M) 기준으로는 71건 — 순차 깊이가 3.2배 먼저 소진</div></div>
+                <div class="tile"><div class="lab">대응</div><div class="val">MAX_BIDS 20</div><div class="sub">초과 제출 revert (ADR-011) — 분할 개찰은 수요 발생 시의 보류 옵션</div></div>
+              </div>
+            </div>
+            <div class="foot"><span>hre.fhevm.computeTransactionHCU 실측 — 이론 비용표와 오차 224 이하 (trivialEncrypt 잡음 수준)</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 17. SEPOLIA -->
+      <section class="slide" data-title="Sepolia 실증: 전 라이프사이클">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick mint">실증 — 실제 FHE 스택 (Sepolia)</span>
+            <h2 class="t">공고부터 정산까지 14개 트랜잭션, 0.0057 ETH</h2>
+            <div class="sep-grid">
+              <table class="tx-table" aria-label="Sepolia happy path 가스 실측">
+                <tr><th>TX</th><th>내용</th><th>GAS</th></tr>
+                <tr><td>notice</td><td>공고 배포 + 대금 전액 예치</td><td class="num">2,559,626</td></tr>
+                <tr><td>submitBid ×3</td><td>800 · 950 · <span class="hl-rose">12,000(예산 초과)</span> gwei</td><td class="num">417,249 / 400,165 ×2</td></tr>
+                <tr><td>finalize</td><td>암호문 개찰 (n=3)</td><td class="num">476,924</td></tr>
+                <tr><td>reveal</td><td>KMS 증명 검증 — 800 gwei 낙찰 확정</td><td class="num">481,181</td></tr>
+                <tr><td>bond → settle</td><td>이행보증금 · 검수 2표 · 정산</td><td class="num">53,455 ~ 60,014</td></tr>
+                <tr><td>withdraw ×4</td><td>환불 인출 — 에스크로 0 확인</td><td class="num">30,001 ×4</td></tr>
+                <tr class="sum"><td>합계</td><td>14 tx · 전 라이프사이클</td><td class="num">5,080,644</td></tr>
+              </table>
+              <div class="tiles" style="grid-template-columns:1fr;margin-top:0">
+                <div class="tile"><div class="lab">무효 입찰의 가스</div><div class="val">400,165 <small>= 유효와 동일</small></div><div class="sub">유효·무효가 가스 사이드채널로도 구분 불가 — 조용한 배제의 실측 근거</div></div>
+                <div class="tile"><div class="lab">FHE 구간 오버헤드 (목 대비)</div><div class="val">+22~23<small>%</small></div><div class="sub">attestation 검증 비용 — 평문 단계(검수·정산)는 목과 사실상 동일</div></div>
+                <div class="tile"><div class="lab">총 수수료</div><div class="val">0.0057<small> ETH</small></div><div class="sub">약 1.1 gwei 시세 기준 — 조달 1건 전 구간의 비용</div></div>
+              </div>
+            </div>
+            <div class="foot"><a class="m" href="https://sepolia.etherscan.io/address/0x6f22FABA32d5C0Fb21bE0B06a5611A2Ea0Bb0d70" style="color:inherit">0x6f22FABA32d5C0Fb21bE0B06a5611A2Ea0Bb0d70</a><span>Etherscan에서 전체 tx 공개 검증 가능 — 원본 해시·수수료는 리포 JSON에 보존</span><a href="https://ethereum.org/ko/developers/docs/networks/" style="color:inherit">Sepolia 테스트넷 문서 (ethereum.org/ko)</a></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 18. FAILED TENDER -->
+      <section class="slide" data-title="최악의 경로에서도 새는 건 1비트">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick rose">실증 — 유찰 경로 (Sepolia)</span>
+            <h2 class="t">전원이 예산을 초과한 최악의 경로도 실측했습니다</h2>
+            <div class="grow" style="display:flex;flex-direction:column;justify-content:center">
+              <div class="fail-flow">
+                <div class="fail-step">
+                  <span class="no">STEP 1</span>
+                  <h3>전원 무효 입찰</h3>
+                  <p>두 입찰자가 12,000과 15,000 gwei — 모두 예산 상한 10,000을 초과합니다. 유효 플래그는 암호문 안에서 거짓이 됩니다.</p>
+                </div>
+                <div class="fail-step">
+                  <span class="no">STEP 2</span>
+                  <h3>KMS는 센티널만 복호화</h3>
+                  <p>개찰 결과로 공개되는 것은 uint64 최댓값 가격과 uint32 최댓값 인덱스 — "유효한 승자 없음"이라는 신호뿐입니다.</p>
+                </div>
+                <div class="fail-step">
+                  <span class="no">STEP 3</span>
+                  <h3>유찰 처리 · 전원 환불</h3>
+                  <p>reveal이 유찰로 확정하고 입찰 보증금과 발주자 예산 전액이 각자에게 돌아갑니다. 최악의 경로에서도 자금 잠김이 없습니다.</p>
+                </div>
+              </div>
+              <div class="tiles c3">
+                <div class="tile"><div class="lab">공개된 값</div><div class="val">sentinel 2<small>개</small></div><div class="sub">uint64.max 가격 · uint32.max 인덱스 — 실제 입찰가는 미공개</div></div>
+                <div class="tile"><div class="lab">전체 비용</div><div class="val">8 tx · 4.29M<small> gas</small></div><div class="sub">공고부터 전원 환불·에스크로 0까지의 유찰 경로 총합</div></div>
+                <div class="tile"><div class="lab">KMS 복호화 지연</div><div class="val">3.6<small>초</small></div><div class="sub">센티널 공개도 정상 낙찰과 같은 속도로 응답</div></div>
+              </div>
+              <div class="bit-line">
+                <span class="bar"></span>
+                <p>무효 입찰가 12,000과 15,000은 어디에도 공개되지 않았다 — 새는 것은 "전원 예산 초과" 사실 <span class="hl-rose">1비트</span>뿐</p>
+              </div>
+            </div>
+            <div class="foot"><span class="m">0x986de618eCe1796870175cC0265241bAf6433E9F</span><span>앞의 lemma 예외 조항을 실제 체인에서 재현·검증한 컨트랙트</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 19. DEMO -->
+      <section class="slide" data-title="데모: 화면이 곧 경계의 실증">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick mint">데모 — 웹 대시보드</span>
+            <h2 class="t">화면 자체가 공개·비공개 경계의 실증입니다</h2>
+            <div class="demo-rows">
+              <div class="demo-top">
+                <div class="shot h-top">
+                  <div class="frame"><img class="ui-screenshot" src="assets/dash-bids.webp" data-media-purpose="evidence" alt="접수된 입찰 카드: 슬롯·주소·제안서·IPFS CID 열만 있고 가격 열이 없는 테이블"></div>
+                  <div class="cap"><b>접수된 입찰</b> — 슬롯·주소·제안서·CID뿐, 가격 열 자체가 없습니다. 시스템 어디에도 평문 가격이 없기 때문입니다.</div>
+                </div>
+                <div class="shot h-top">
+                  <div class="frame"><img class="ui-screenshot" src="assets/dash-buyer.webp" data-media-purpose="evidence" alt="발주자 콘솔 관리 카드: 정산 완료 단계 배지와 낙찰자·낙찰가 800 gwei, 에스크로 잔액 0 ETH"></div>
+                  <div class="cap"><b>발주자 콘솔</b> — 정산 완료 상태. 공개된 가격 정보는 낙찰가 800 gwei 타일 하나이고, 에스크로 잔액은 0입니다.</div>
+                </div>
+              </div>
+              <div class="shot h-strip">
+                <div class="frame"><img class="ui-screenshot" src="assets/dash-bidder.webp" data-media-purpose="evidence" alt="입찰자 페이지 낙찰 카드: 낙찰가 800 gwei와 패자의 입찰가는 영원히 공개되지 않는다는 안내"></div>
+                <div class="cap"><b>입찰자 페이지</b> — 공개 직후 화면이 직접 말합니다: "패자의 입찰가는 영원히 공개되지 않습니다."</div>
+              </div>
+            </div>
+            <div class="foot"><span>로컬 목 노드 실행 화면 (온체인 이벤트 타임라인 뷰 포함) — Sepolia에서도 동일 UI, 목 모드는 마감·타임아웃 시간 이동 지원</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 20. COMPARISON -->
+      <section class="slide paper" data-title="관련 연구와의 차이">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick">위치 — 관련 연구 대비</span>
+            <h2 class="t">이행 라이프사이클 열에 ✓가 있는 것은 본 연구뿐입니다</h2>
+            <table class="cmp grow" aria-label="관련 연구 비교표">
+              <tr><th>접근</th><th>패자 영구 비공개</th><th>무효입찰 비공개</th><th>이행 라이프사이클</th><th>신뢰 모델</th></tr>
+              <tr>
+                <td>commit-reveal 관행</td>
+                <td class="n">✗ reveal 필수</td><td class="n">✗</td><td class="n">✗</td><td>잠수 인센티브 방치</td>
+              </tr>
+              <tr>
+                <td>MPC 조달 <small>CBT 2020</small></td>
+                <td class="y">✓</td><td class="p">—</td><td class="n">✗</td><td>입찰자 전원 온라인</td>
+              </tr>
+              <tr>
+                <td>TEE 경매 <small>TRUSTEE 2019</small></td>
+                <td class="y">✓</td><td class="p">—</td><td class="n">✗</td><td>SGX 하드웨어 신뢰</td>
+              </tr>
+              <tr>
+                <td>Zama 더치 경매 <small>2026 · 11K+ 입찰 프로덕션</small></td>
+                <td class="y">✓</td><td class="p">—</td><td class="n">✗ 토큰 정산만</td><td>KMS·코프로세서 위원회</td>
+              </tr>
+              <tr class="ours">
+                <td>본 연구 <small>SEALED PROCUREMENT</small></td>
+                <td class="y">✓</td><td class="y">✓ ebool 플래그</td><td class="y">✓ 보증금→검수→정산·몰수·유찰</td><td>동일 위원회 · 임계값 7/13 명시</td>
+              </tr>
+            </table>
+            <div class="foot"><span>학술 사례 표기는 1차 조사 기준 — 원문 검증은 논문 단계 진행 중 (docs/thesis-notes.md §2에 11개 사례 전체 비교표)</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 21. CONTRIBUTIONS -->
+      <section class="slide paper" data-title="기여 · 한계 · 향후 과제">
+        <div class="slide-media" aria-hidden="true"></div>
+        <div class="slide-content">
+          <div class="pad">
+            <span class="kick">정리</span>
+            <h2 class="t">기여는 다섯, 한계는 숨기지 않고 넷</h2>
+            <div class="wrap2 grow">
+              <div>
+                <h3>CONTRIBUTIONS</h3>
+                <ul class="clist">
+                  <li><span class="cno">C1</span><span><b>조달 라이프사이클 온체인 통합</b> — 개찰 이후 구간까지 닫은 첫 FHE 봉인입찰 조달 설계·구현</span></li>
+                  <li><span class="cno">C2</span><span><b>조달 특화 설계 결정 체계화</b> — 고정 보증금 · 무효 비공개 필터 · 동률 자연 해결 등 ADR 19건</span></li>
+                  <li><span class="cno">C3</span><span><b>위협 모델 정밀화</b> — 유찰 1비트 lemma · 신뢰 앵커 수치화 · HCU 한계 실측</span></li>
+                  <li><span class="cno">C4</span><span><b>설계 공간 기각 매트릭스</b> — FHE 위원회 모델이 유일한 실용해임을 논증</span></li>
+                  <li><span class="cno">C5</span><span><b>Sepolia 실증과 측정</b> — 전 라이프사이클 2개 시나리오 · 가스·지연·사이드채널 부재</span></li>
+                </ul>
+              </div>
+              <div>
+                <h3>LIMITS &amp; NEXT</h3>
+                <ul class="llist">
+                  <li>차순위 낙찰 없음 — 낙찰자가 이행하지 않으면 몰수 후 재공고 (v1의 의도된 범위)</li>
+                  <li>참여 사실과 주소는 공개 — 조달 관행과 일치하지만, 익명 참여는 다음 과제</li>
+                  <li>사전 적격심사와 심사–입찰 비연결화 — ZK 집합 소속 증명(Semaphore 계열)이 유력 후보</li>
+                  <li>기밀 토큰(ERC-7984) 정산, 개찰 가스 스케일 곡선 등 측정 보강</li>
+                </ul>
+              </div>
+            </div>
+            <div class="foot"><span>남은 미결은 전부 docs/open-questions.md에 후보안과 함께 등재 — 임의 확정 없이 관리</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 22. CLOSING -->
+      <section class="slide" data-title="개찰이 끝나도, 봉인은 유지됩니다">
+        <div class="slide-media" aria-hidden="true">
+          <svg width="1280" height="720" viewBox="0 0 1280 720" style="position:absolute;inset:0">
+            <defs>
+              <radialGradient id="cloglow" cx="22%" cy="34%" r="72%">
+                <stop offset="0%" stop-color="#1A2A4E"/>
+                <stop offset="100%" stop-color="#0B1322"/>
+              </radialGradient>
+            </defs>
+            <rect width="1280" height="720" fill="url(#cloglow)"/>
+          </svg>
+        </div>
+        <div class="slide-content">
+          <div class="pad">
+            <div class="close-grid">
+              <div>
+                <span class="kick">마무리</span>
+                <h2 class="close-title">개찰이 끝나도,<br>봉인은 유지됩니다</h2>
+                <p class="close-sub">이번 조달에서 공개된 가격은 낙찰가 하나였습니다. 패자의 가격도 무효 여부도 체인에 남지 않았고 — 계약과 정산은 끝났습니다.</p>
+                <div class="close-meta">
+                  <span><b>Sepolia</b> 0x6f22FABA32d5C0Fb21bE0B06a5611A2Ea0Bb0d70</span>
+                  <span><b>재현</b> scripts/e2e-sepolia.ts · 전체 tx 해시 JSON 보존</span>
+                  <span><b>문서</b> spec · threat-model · ADR 19건 · thesis-notes</span>
+                </div>
+              </div>
+              <div class="ledger" role="img" aria-label="정산 완료 원장: 낙찰가만 공개된 채 정산과 환불이 끝난 상태">
+                <div class="ledger-head">
+                  <span class="ledger-title">SETTLED</span>
+                  <span class="m">escrow → 0</span>
+                </div>
+                <div class="ledger-row">
+                  <div class="ledger-ava" style="border-color:rgba(240,180,78,0.5);color:var(--amber)">A</div>
+                  <div class="ledger-addr">낙찰자<small>대금 지급 · 보증금 반환</small></div>
+                  <div class="ledger-price"><span class="win">800 <small>gwei</small></span><span class="tag">공개된 유일한 가격</span></div>
+                </div>
+                <div class="ledger-row">
+                  <div class="ledger-ava">B</div>
+                  <div class="ledger-addr">패자<small>보증금 환불 완료</small></div>
+                  <div class="ledger-price"><span class="redact" style="width:118px"></span><span class="sealed-tag">여전히 봉인</span></div>
+                </div>
+                <div class="ledger-row">
+                  <div class="ledger-ava">C</div>
+                  <div class="ledger-addr">무효 입찰자<small>보증금 환불 완료</small></div>
+                  <div class="ledger-price"><span class="redact" style="width:118px"></span><span class="sealed-tag">무효 사실도 봉인</span></div>
+                </div>
+                <div class="ledger-note">감사합니다 — 어떤 설계 결정이든 ADR 번호로 근거를 답하겠습니다.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+  <div class="edge left" id="edgeLeft" aria-hidden="true"></div>
+  <div class="edge right" id="edgeRight" aria-hidden="true"></div>
+  <nav class="nav" aria-label="슬라이드 탐색">
+    <button id="prev" type="button" aria-label="이전 슬라이드"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+    <div class="count" aria-label="현재 슬라이드와 전체 슬라이드 수">
+      <input class="page-input" id="pageInput" type="number" min="1" value="1" inputmode="numeric" aria-label="이동할 슬라이드 번호">
+      <span class="page-separator" aria-hidden="true">/</span>
+      <span class="page-total" id="total">22</span>
+    </div>
+    <button id="next" type="button" aria-label="다음 슬라이드"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+    <button id="full" type="button" aria-label="전체 화면"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>
+  </nav>
+  <script>
+    (() => {
+      const STAGE_WIDTH = 1280;
+      const STAGE_HEIGHT = 720;
+      const stage = document.getElementById('stage');
+      const slides = [...stage.querySelectorAll('.slide')];
+      const pageInput = document.getElementById('pageInput');
+      const total = document.getElementById('total');
+      const prev = document.getElementById('prev');
+      const next = document.getElementById('next');
+      const full = document.getElementById('full');
+      const nav = document.querySelector('.nav');
+      const progress = document.getElementById('progress');
+      const edgeLeft = document.getElementById('edgeLeft');
+      const edgeRight = document.getElementById('edgeRight');
+      let index = 0;
+
+      const viewportSize = () => {
+        const viewport = window.visualViewport;
+        return {
+          width: viewport?.width ?? document.documentElement.clientWidth,
+          height: viewport?.height ?? document.documentElement.clientHeight,
+          offsetLeft: viewport?.offsetLeft ?? 0,
+          offsetTop: viewport?.offsetTop ?? 0,
+        };
+      };
+      const fit = () => {
+        const { width, height, offsetLeft, offsetTop } = viewportSize();
+        const scale = Math.min(width / STAGE_WIDTH, height / STAGE_HEIGHT);
+        stage.style.left = `${offsetLeft + Math.max(0, (width - STAGE_WIDTH * scale) / 2)}px`;
+        stage.style.top = `${offsetTop + Math.max(0, (height - STAGE_HEIGHT * scale) / 2)}px`;
+        stage.style.transform = `scale(${scale})`;
+        nav.style.right = `${Math.max(0, document.documentElement.clientWidth - offsetLeft - width) + 14}px`;
+        nav.style.bottom = `${Math.max(0, document.documentElement.clientHeight - offsetTop - height) + 14}px`;
+        progress.style.left = `${offsetLeft}px`;
+        progress.style.top = `${offsetTop}px`;
+        progress.style.width = `${width * ((index + 1) / slides.length)}px`;
+        const edgeWidth = width * 0.08;
+        edgeLeft.style.left = `${offsetLeft}px`;
+        edgeLeft.style.top = `${offsetTop}px`;
+        edgeLeft.style.width = `${edgeWidth}px`;
+        edgeLeft.style.height = `${height}px`;
+        edgeRight.style.left = `${offsetLeft + width - edgeWidth}px`;
+        edgeRight.style.right = 'auto';
+        edgeRight.style.top = `${offsetTop}px`;
+        edgeRight.style.width = `${edgeWidth}px`;
+        edgeRight.style.height = `${height}px`;
+      };
+      const show = number => {
+        index = Math.max(0, Math.min(slides.length - 1, number));
+        slides.forEach((slide, slideIndex) => {
+          const active = slideIndex === index;
+          slide.classList.toggle('active', active);
+          slide.setAttribute('aria-hidden', String(!active));
+        });
+        pageInput.value = String(index + 1);
+        total.textContent = String(slides.length);
+        prev.disabled = index === 0;
+        next.disabled = index === slides.length - 1;
+        if (location.hash !== `#${index + 1}`) history.replaceState(null, '', `#${index + 1}`);
+        fit();
+      };
+      const go = () => {
+        const number = Number.parseInt(pageInput.value, 10);
+        if (Number.isFinite(number)) show(number - 1);
+        else pageInput.value = String(index + 1);
+      };
+
+      pageInput.max = String(slides.length);
+      pageInput.addEventListener('focus', () => pageInput.select());
+      pageInput.addEventListener('change', go);
+      pageInput.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if (event.key === 'Enter') { go(); pageInput.blur(); }
+      });
+      prev.addEventListener('click', () => show(index - 1));
+      next.addEventListener('click', () => show(index + 1));
+      edgeLeft.addEventListener('click', () => show(index - 1));
+      edgeRight.addEventListener('click', () => show(index + 1));
+      full.addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+      addEventListener('keydown', event => {
+        const active = document.activeElement;
+        if (/INPUT|TEXTAREA|SELECT/.test(active?.tagName || '') || active?.isContentEditable) return;
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); show(index + 1); }
+        if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); show(index - 1); }
+        if (event.key === 'Home') show(0);
+        if (event.key === 'End') show(slides.length - 1);
+        if (event.key.toLowerCase() === 'f') full.click();
+        if (event.key.toLowerCase() === 'p') { pageInput.focus(); pageInput.select(); }
+      });
+      addEventListener('resize', fit);
+      addEventListener('orientationchange', fit);
+      window.visualViewport?.addEventListener('resize', fit);
+      window.visualViewport?.addEventListener('scroll', fit);
+      addEventListener('hashchange', () => show((Number.parseInt(location.hash.slice(1), 10) || 1) - 1));
+      fit();
+      show((Number.parseInt(location.hash.slice(1), 10) || 1) - 1);
+    })();
+  </script>
+</body>
+</html>

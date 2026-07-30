@@ -1,0 +1,49 @@
+{
+  "schema_version": 2,
+  "deck": "sealed-procurement-defense.html",
+  "updated_at": "2026-07-24T05:53:14.969487+00:00",
+  "assets": [
+    {
+      "path": "assets/dash-bidder.webp",
+      "sha256": "a26dd25940f4f8cbdbe87936fe194efb191fca047231b72bf5dbda57b1d6daa7",
+      "roles": [
+        "media-purpose:evidence",
+        "slide-image"
+      ],
+      "source_kind": "supplied",
+      "source_url": "",
+      "verified_at": "2026-07-24T05:53:14.997146+00:00",
+      "credit": "자체 프로젝트 웹 대시보드 스크린샷 — 입찰자 페이지 낙찰 카드 (패자 가격 영구 비공개 안내), 로컬 hardhat 목 노드에서 라이프사이클 완주 후 Chromium 카드 단위 캡처 (2026-07-24)",
+      "origin_status": "first-party screenshot of this project's own webapp (webapp/, tasks/dashboard.ts)",
+      "status": "verified"
+    },
+    {
+      "path": "assets/dash-bids.webp",
+      "sha256": "bd291720742df2d11d99c8a349832f8821291e233f4440953de6bea290214ca3",
+      "roles": [
+        "media-purpose:evidence",
+        "slide-image"
+      ],
+      "source_kind": "supplied",
+      "source_url": "",
+      "verified_at": "2026-07-24T05:53:14.997146+00:00",
+      "credit": "자체 프로젝트 웹 대시보드 스크린샷 — 접수된 입찰 카드 (가격 열 없는 테이블), 로컬 hardhat 목 노드에서 라이프사이클 완주 후 Chromium 카드 단위 캡처 (2026-07-24)",
+      "origin_status": "first-party screenshot of this project's own webapp (webapp/, tasks/dashboard.ts)",
+      "status": "verified"
+    },
+    {
+      "path": "assets/dash-buyer.webp",
+      "sha256": "c48942469a52c713d68008e487c9248814f374196b80060b15d775d37a057597",
+      "roles": [
+        "media-purpose:evidence",
+        "slide-image"
+      ],
+      "source_kind": "supplied",
+      "source_url": "",
+      "verified_at": "2026-07-24T05:53:14.997146+00:00",
+      "credit": "자체 프로젝트 웹 대시보드 스크린샷 — 발주자 콘솔 관리 카드 (정산 완료 상태, 낙찰가 800 gwei), 로컬 hardhat 목 노드에서 라이프사이클 완주 후 Chromium 카드 단위 캡처 (2026-07-24)",
+      "origin_status": "first-party screenshot of this project's own webapp (webapp/, tasks/dashboard.ts)",
+      "status": "verified"
+    }
+  ]
+}
